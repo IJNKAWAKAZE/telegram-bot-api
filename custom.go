@@ -18,6 +18,7 @@ const (
 var WaitMessage = make(map[int64]interface{})
 
 type Bot struct {
+	observerProcessorSlice  []*genericMatchProcessor
 	matchProcessorSlice     []*genericMatchProcessor
 	commandProcessor        map[string]callbackFunction
 	privateCommandProcessor map[string]callbackFunction
@@ -51,6 +52,15 @@ type genericMatchProcessor struct {
 
 func (b *Bot) NewProcessor(match func(Update) bool, processor func(update Update) error) {
 	b.matchProcessorSlice = append(b.matchProcessorSlice,
+		&genericMatchProcessor{
+			MatchFunc: match,
+			Processor: processor,
+		},
+	)
+}
+
+func (b *Bot) NewObserverProcessor(match func(Update) bool, processor func(update Update) error) {
+	b.observerProcessorSlice = append(b.observerProcessorSlice,
 		&genericMatchProcessor{
 			MatchFunc: match,
 			Processor: processor,
@@ -199,6 +209,16 @@ func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
 	return nil, ""
 }
 
+func (bot *Bot) runObservers(msg Update) {
+	for _, k := range bot.observerProcessorSlice {
+		if k.MatchFunc(msg) {
+			if err := recoverWarp(k.Processor)(msg); err != nil {
+				log.Println("Observer Error", err.Error())
+			}
+		}
+	}
+}
+
 func (_ *BotAPI) AddHandle() *Bot {
 	b := &Bot{}
 	b.InitMap()
@@ -217,11 +237,15 @@ func (bot *Bot) Run() {
 		if msg.Message != nil && msg.Message.Time().Unix() < now {
 			continue
 		}
+		if msg.GuestMessage != nil && msg.GuestMessage.Time().Unix() < now {
+			continue
+		}
 
 		if msg.Message != nil && msg.Message.IsCommand() && msg.Message.From.ID == 136817688 && b.IgnoreChannelCMD {
 			continue
 		}
 
+		bot.runObservers(msg)
 		process, command := bot.selectFunction(msg)
 		if process != nil {
 			if command != "" {
