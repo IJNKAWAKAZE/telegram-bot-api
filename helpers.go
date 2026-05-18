@@ -304,6 +304,14 @@ func NewUpdate(offset int) UpdateConfig {
 	}
 }
 
+// NewAnswerGuestQuery creates a new guest query answer.
+func NewAnswerGuestQuery(guestQueryID string, result interface{}) AnswerGuestQueryConfig {
+	return AnswerGuestQueryConfig{
+		GuestQueryID: guestQueryID,
+		Result:       result,
+	}
+}
+
 // NewWebhook creates a new webhook.
 //
 // link is the url parsable link you wish to get the updates.

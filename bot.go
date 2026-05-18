@@ -707,6 +707,19 @@ func (bot *BotAPI) AnswerWebAppQuery(config AnswerWebAppQueryConfig) (SentWebApp
 	return sentWebAppMessage, err
 }
 
+// AnswerGuestQuery sends a message on behalf of the bot through guest mode.
+func (bot *BotAPI) AnswerGuestQuery(config AnswerGuestQueryConfig) (SentGuestMessage, error) {
+	var sentGuestMessage SentGuestMessage
+
+	resp, err := bot.Request(config)
+	if err != nil {
+		return sentGuestMessage, err
+	}
+
+	err = json.Unmarshal(resp.Result, &sentGuestMessage)
+	return sentGuestMessage, err
+}
+
 // GetMyDefaultAdministratorRights gets the current default administrator rights of the bot.
 func (bot *BotAPI) GetMyDefaultAdministratorRights(config GetMyDefaultAdministratorRightsConfig) (ChatAdministratorRights, error) {
 	var rights ChatAdministratorRights

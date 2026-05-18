@@ -46,6 +46,10 @@ type Update struct {
 	//
 	// optional
 	Message *Message `json:"message,omitempty"`
+	// GuestMessage new message sent by a bot on behalf of a user through guest mode.
+	//
+	// optional
+	GuestMessage *Message `json:"guest_message,omitempty"`
 	// EditedMessage new version of a message that is known to the bot and was
 	// edited
 	//
@@ -122,6 +126,8 @@ func (u *Update) SentFrom() *User {
 	switch {
 	case u.Message != nil:
 		return u.Message.From
+	case u.GuestMessage != nil:
+		return u.GuestMessage.From
 	case u.EditedMessage != nil:
 		return u.EditedMessage.From
 	case u.InlineQuery != nil:
@@ -152,6 +158,8 @@ func (u *Update) FromChat() *Chat {
 	switch {
 	case u.Message != nil:
 		return u.Message.Chat
+	case u.GuestMessage != nil:
+		return u.GuestMessage.Chat
 	case u.EditedMessage != nil:
 		return u.EditedMessage.Chat
 	case u.ChannelPost != nil:
@@ -217,6 +225,11 @@ type User struct {
 	//
 	// optional
 	SupportsInlineQueries bool `json:"supports_inline_queries,omitempty"`
+	// SupportsGuestQueries is true, if the bot supports guest queries.
+	// Returned only in getMe.
+	//
+	// optional
+	SupportsGuestQueries bool `json:"supports_guest_queries,omitempty"`
 }
 
 // String displays a simple text version of a user.
@@ -379,6 +392,21 @@ type Message struct {
 	Date int `json:"date"`
 	// Chat is the conversation the message belongs to
 	Chat *Chat `json:"chat"`
+	// GuestQueryID is the unique identifier of the guest query that resulted in
+	// this message.
+	//
+	// optional
+	GuestQueryID string `json:"guest_query_id,omitempty"`
+	// GuestBotCallerUser is the user who caused this message to be sent in guest
+	// mode.
+	//
+	// optional
+	GuestBotCallerUser *User `json:"guest_bot_caller_user,omitempty"`
+	// GuestBotCallerChat is the chat that caused this message to be sent in guest
+	// mode.
+	//
+	// optional
+	GuestBotCallerChat *Chat `json:"guest_bot_caller_chat,omitempty"`
 	// ForwardFrom for forwarded messages, sender of the original message;
 	//
 	// optional
@@ -3009,6 +3037,16 @@ type ChosenInlineResult struct {
 // SentWebAppMessage contains information about an inline message sent by a Web App
 // on behalf of a user.
 type SentWebAppMessage struct {
+	// Identifier of the sent inline message. Available only if there is an inline
+	// keyboard attached to the message.
+	//
+	// optional
+	InlineMessageID string `json:"inline_message_id,omitempty"`
+}
+
+// SentGuestMessage contains information about a message sent by a bot in guest
+// mode.
+type SentGuestMessage struct {
 	// Identifier of the sent inline message. Available only if there is an inline
 	// keyboard attached to the message.
 	//
