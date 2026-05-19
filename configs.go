@@ -51,6 +51,9 @@ const (
 	// UpdateTypeMessage is new incoming message of any kind — text, photo, sticker, etc.
 	UpdateTypeMessage = "message"
 
+	// UpdateTypeGuestMessage is a new message sent by a bot on behalf of a user through guest mode.
+	UpdateTypeGuestMessage = "guest_message"
+
 	// UpdateTypeEditedMessage is new version of a message that is known to the bot and was edited
 	UpdateTypeEditedMessage = "edited_message"
 
@@ -1260,6 +1263,28 @@ func (config AnswerWebAppQueryConfig) params() (Params, error) {
 	params := make(Params)
 
 	params["web_app_query_id"] = config.WebAppQueryID
+	err := params.AddInterface("result", config.Result)
+
+	return params, err
+}
+
+// AnswerGuestQueryConfig is used to send a message on behalf of the bot through
+// guest mode.
+type AnswerGuestQueryConfig struct {
+	// GuestQueryID is the unique identifier for the query to be answered.
+	GuestQueryID string `json:"guest_query_id"`
+	// Result is an InlineQueryResult object describing the message to be sent.
+	Result interface{} `json:"result"`
+}
+
+func (config AnswerGuestQueryConfig) method() string {
+	return "answerGuestQuery"
+}
+
+func (config AnswerGuestQueryConfig) params() (Params, error) {
+	params := make(Params)
+
+	params["guest_query_id"] = config.GuestQueryID
 	err := params.AddInterface("result", config.Result)
 
 	return params, err
