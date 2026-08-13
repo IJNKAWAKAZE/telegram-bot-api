@@ -141,14 +141,14 @@ func recoverWarp(function callbackFunction) callbackFunction {
 	}
 }
 func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
-	// generic first
+	// 通用优先
 	for _, k := range bot.matchProcessorSlice {
 		if k.MatchFunc(msg) {
 			return k.Processor, ""
 		}
 	}
 	if msg.Message != nil {
-		//photo related cmd
+		//照片相关cmd
 		if len(msg.Message.Photo) > 0 {
 			me, _ := b.GetMe()
 			suffix := "@" + me.UserName
@@ -169,7 +169,7 @@ func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
 				return result, command
 			}
 		}
-		//private cmd
+		//私人命令
 		command := msg.Message.Command()
 		if msg.Message.Chat.IsPrivate() {
 			result, ok := bot.privateCommandProcessor[command]
@@ -184,13 +184,13 @@ func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
 				}
 			}
 		}
-		//normal command
+		//正常命令
 		result, ok := bot.commandProcessor[command]
 		if ok {
 			return result, command
 		}
 	}
-	// callback
+	// 回调
 	if msg.CallbackQuery != nil {
 		callback_q := strings.Split(msg.CallbackData(), ",")[0]
 		result, ok := bot.callbackQueryProcess[callback_q]
@@ -198,7 +198,7 @@ func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
 			return result, ""
 		}
 	}
-	//inline Q
+	//内联
 	if msg.InlineQuery != nil {
 		for _, v := range bot.inlineQueryProcess {
 			if strings.HasPrefix(msg.InlineQuery.Query, v.prefix) {

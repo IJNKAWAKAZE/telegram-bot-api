@@ -6,10 +6,10 @@ import (
 	"os"
 )
 
-// BotLogger is an interface that represents the required methods to log data.
+// BotLogger 是记录数据所需方法的接口。
 //
-// Instead of requiring the standard logger, we can just specify the methods we
-// use and allow users to pass anything that implements these.
+// 使用该接口可以避免依赖标准 logger；我们只需要声明实际使用的
+// 几个方法，并允许用户传入实现这些方法的任意 logger。
 type BotLogger interface {
 	Println(v ...interface{})
 	Printf(format string, v ...interface{})
@@ -17,7 +17,7 @@ type BotLogger interface {
 
 var log BotLogger = stdlog.New(os.Stderr, "", stdlog.LstdFlags)
 
-// SetLogger specifies the logger that the package should use.
+// SetLogger 指定包应使用的记录器。
 func SetLogger(logger BotLogger) error {
 	if logger == nil {
 		return errors.New("logger is nil")

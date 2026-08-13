@@ -6,45 +6,45 @@ import (
 	"strconv"
 )
 
-// Params represents a set of parameters that gets passed to a request.
+// Params 表示传递给请求的一组参数。
 type Params map[string]string
 
-// AddNonEmpty adds a value if it not an empty string.
+// 如果值不是空字符串，则 AddNonEmpty 会添加一个值。
 func (p Params) AddNonEmpty(key, value string) {
 	if value != "" {
 		p[key] = value
 	}
 }
 
-// AddNonZero adds a value if it is not zero.
+// AddNonZero 如果值不为零则添加一个值。
 func (p Params) AddNonZero(key string, value int) {
 	if value != 0 {
 		p[key] = strconv.Itoa(value)
 	}
 }
 
-// AddNonZero64 is the same as AddNonZero except uses an int64.
+// AddNonZero64 与 AddNonZero 相同，只是使用 int64。
 func (p Params) AddNonZero64(key string, value int64) {
 	if value != 0 {
 		p[key] = strconv.FormatInt(value, 10)
 	}
 }
 
-// AddBool adds a value of a bool if it is true.
+// 如果为 true，AddBool 会添加一个 bool 值。
 func (p Params) AddBool(key string, value bool) {
 	if value {
 		p[key] = strconv.FormatBool(value)
 	}
 }
 
-// AddNonZeroFloat adds a floating point value that is not zero.
+// AddNonZeroFloat 添加一个不为零的浮点值。
 func (p Params) AddNonZeroFloat(key string, value float64) {
 	if value != 0 {
 		p[key] = strconv.FormatFloat(value, 'f', 6, 64)
 	}
 }
 
-// AddInterface adds an interface if it is not nil and can be JSON marshalled.
+// 如果接口不为 nil，则 AddInterface 添加一个接口，并且可以进行 JSON 编组。
 func (p Params) AddInterface(key string, value interface{}) error {
 	if value == nil || (reflect.ValueOf(value).Kind() == reflect.Ptr && reflect.ValueOf(value).IsNil()) {
 		return nil
@@ -60,9 +60,9 @@ func (p Params) AddInterface(key string, value interface{}) error {
 	return nil
 }
 
-// AddFirstValid attempts to add the first item that is not a default value.
+// AddFirstValid 尝试添加第一个不是默认值的项目。
 //
-// For example, AddFirstValid(0, "", "test") would add "test".
+// 例如，AddFirstValid(0, "", "test") 将添加“test”。
 func (p Params) AddFirstValid(key string, args ...interface{}) error {
 	for _, arg := range args {
 		switch v := arg.(type) {

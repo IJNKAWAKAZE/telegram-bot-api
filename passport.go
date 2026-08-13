@@ -1,6 +1,6 @@
 package tgbotapi
 
-// PassportRequestInfoConfig allows you to request passport info
+// PassportRequestInfoConfig 允许您请求护照信息
 type PassportRequestInfoConfig struct {
 	BotID     int            `json:"bot_id"`
 	Scope     *PassportScope `json:"scope"`
@@ -8,268 +8,236 @@ type PassportRequestInfoConfig struct {
 	PublicKey string         `json:"public_key"`
 }
 
-// PassportScopeElement supports using one or one of several elements.
+// PassportScopeElement 支持使用一个或多个元素之一。
 type PassportScopeElement interface {
 	ScopeType() string
 }
 
-// PassportScope is the requested scopes of data.
+// PassportScope 是请求的数据范围。
 type PassportScope struct {
 	V    int                    `json:"v"`
 	Data []PassportScopeElement `json:"data"`
 }
 
-// PassportScopeElementOneOfSeveral allows you to request any one of the
-// requested documents.
+// PassportScopeElementOneOfSeveral 允许您请求以下任意一项
+// 要求的文件。
 type PassportScopeElementOneOfSeveral struct {
 }
 
-// ScopeType is the scope type.
+// ScopeType 是范围类型。
 func (eo *PassportScopeElementOneOfSeveral) ScopeType() string {
 	return "one_of"
 }
 
-// PassportScopeElementOne requires the specified element be provided.
+// PassportScopeElementOne 要求提供指定的元素。
 type PassportScopeElementOne struct {
-	Type        string `json:"type"` // One of “personal_details”, “passport”, “driver_license”, “identity_card”, “internal_passport”, “address”, “utility_bill”, “bank_statement”, “rental_agreement”, “passport_registration”, “temporary_registration”, “phone_number”, “email”
+	Type        string `json:"type"` // “personal_details”、“passport”、“driver_license”、“identity_card”、“internal_passport”、“address”、“utility_bill”、“bank_statement”、“rental_agreement”、“passport_registration”、“temporary_registration”、“phone_number”、“email” 之一
 	Selfie      bool   `json:"selfie"`
 	Translation bool   `json:"translation"`
 	NativeNames bool   `json:"native_name"`
 }
 
-// ScopeType is the scope type.
+// ScopeType 是范围类型。
 func (eo *PassportScopeElementOne) ScopeType() string {
 	return "one"
 }
 
 type (
-	// PassportData contains information about Telegram Passport data shared with
-	// the bot by the user.
+	// PassportData 描述用户与机器人共享的 Telegram Passport 数据
 	PassportData struct {
-		// Array with information about documents and other Telegram Passport
-		// elements that was shared with the bot
+		// Data 包含与机器人共享的文档和其他 Telegram Passport 元素信息的数组
 		Data []EncryptedPassportElement `json:"data"`
 
-		// Encrypted credentials required to decrypt the data
+		// Credentials 解密数据所需的加密凭据
 		Credentials *EncryptedCredentials `json:"credentials"`
 	}
 
-	// PassportFile represents a file uploaded to Telegram Passport. Currently, all
-	// Telegram Passport files are in JPEG format when decrypted and don't exceed
-	// 10MB.
+	// PassportFile 该对象代表上传到 Telegram Passport 的文件。目前，所有 Telegram Passport 文件解密后均为 JPEG
+	// 格式，且不超过 10MB
 	PassportFile struct {
-		// Unique identifier for this file
+		// FileID 该文件的标识符，可用于下载或重用该文件
 		FileID string `json:"file_id"`
 
 		FileUniqueID string `json:"file_unique_id"`
 
-		// File size
+		// FileSize 文件大小（以字节为单位）
 		FileSize int `json:"file_size"`
 
-		// Unix time when the file was uploaded
+		// FileDate 文件上传时的 Unix 时间
 		FileDate int64 `json:"file_date"`
 	}
 
-	// EncryptedPassportElement contains information about documents or other
-	// Telegram Passport elements shared with the bot by the user.
+	// EncryptedPassportElement 描述用户与机器人共享的文档或其他 Telegram Passport 元素
 	EncryptedPassportElement struct {
-		// Element type.
+		// Type 元素类型。 “个人详细信息”、“护照”、“驾驶执照”、“身份卡”、“内部护照”、“地址”、“公用事业账单”、“银行对账单”、“租赁协议”、“护照注册”、“临时注册”、“电话号码”、“电子邮件”之一；对应 JSON 协议字面量依次为 `personal_details`、`passport`、`driver_license`、`identity_card`、`internal_passport`、`address`、`utility_bill`、`bank_statement`、`rental_agreement`、`passport_registration`、`temporary_registration`、`phone_number`、`email`
 		Type string `json:"type"`
 
-		// Base64-encoded encrypted Telegram Passport element data provided by
-		// the user, available for "personal_details", "passport",
-		// "driver_license", "identity_card", "identity_passport" and "address"
-		// types. Can be decrypted and verified using the accompanying
-		// EncryptedCredentials.
+		// Data 可选。用户提供的Base64编码的加密Telegram Passport元素数据；仅适用于“personal_details”、“passport”、
+		// “driver_license”、“identity_card”、“internal_passport”和“address”类型。可以使用随附的
+		// EncryptedCredentials 进行解密和验证
 		Data string `json:"data,omitempty"`
 
-		// User's verified phone number, available only for "phone_number" type
+		// PhoneNumber 可选。用户经过验证的电话号码；仅适用于“phone_number”类型
 		PhoneNumber string `json:"phone_number,omitempty"`
 
-		// User's verified email address, available only for "email" type
+		// Email 可选。用户经过验证的电子邮件地址；仅适用于“电子邮件”类型；对应 JSON 协议字面量依次为 `email`
 		Email string `json:"email,omitempty"`
 
-		// Array of encrypted files with documents provided by the user,
-		// available for "utility_bill", "bank_statement", "rental_agreement",
-		// "passport_registration" and "temporary_registration" types. Files can
-		// be decrypted and verified using the accompanying EncryptedCredentials.
+		// Files 可选。包含用户提供的文档的加密文件数组；仅适用于“utility_bill”、“bank_statement”、“rental_agreement”、
+		// “passport_registration”和“temporary_registration”类型。可以使用随附的 EncryptedCredentials
+		// 来解密和验证文件
 		Files []PassportFile `json:"files,omitempty"`
 
-		// Encrypted file with the front side of the document, provided by the
-		// user. Available for "passport", "driver_license", "identity_card" and
-		// "internal_passport". The file can be decrypted and verified using the
-		// accompanying EncryptedCredentials.
+		// FrontSide 可选。带有文档正面的加密文件，由用户提供；仅适用于“passport”、“driver_license”、
+		// “identity_card”和“internal_passport”。该文件可以使用随附的 EncryptedCredentials 进行解密和验证
 		FrontSide *PassportFile `json:"front_side,omitempty"`
 
-		// Encrypted file with the reverse side of the document, provided by the
-		// user. Available for "driver_license" and "identity_card". The file can
-		// be decrypted and verified using the accompanying EncryptedCredentials.
+		// ReverseSide 可选。文档反面的加密文件，由用户提供；仅适用于“driver_license”和“identity_card”。该文件可以使用随附的
+		// EncryptedCredentials 进行解密和验证
 		ReverseSide *PassportFile `json:"reverse_side,omitempty"`
 
-		// Encrypted file with the selfie of the user holding a document,
-		// provided by the user; available for "passport", "driver_license",
-		// "identity_card" and "internal_passport". The file can be decrypted
-		// and verified using the accompanying EncryptedCredentials.
+		// Selfie 可选。由用户提供的带有用户持有文档的自拍照的加密文件；如果需要“护照”、“驾驶执照”、“身份证”和“内部护照”，则可用。该文件可以使用随附的 EncryptedCredentials 进行解密和验证；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`
 		Selfie *PassportFile `json:"selfie,omitempty"`
 	}
 
-	// EncryptedCredentials contains data required for decrypting and
-	// authenticating EncryptedPassportElement. See the Telegram Passport
-	// Documentation for a complete description of the data decryption and
-	// authentication processes.
+	// EncryptedCredentials 描述解密和验证 EncryptedPassportElement 所需的数据。有关数据解密和身份验证过程的完整说明，
+	// 请参阅 Telegram Passport 文档
 	EncryptedCredentials struct {
-		// Base64-encoded encrypted JSON-serialized data with unique user's
-		// payload, data hashes and secrets required for EncryptedPassportElement
-		// decryption and authentication
+		// Data Base64 编码的加密 JSON 序列化数据，具有 EncryptedPassportElement 解密和身份验证所需的唯一用户有效负载、
+		// 数据哈希值和秘密
 		Data string `json:"data"`
 
-		// Base64-encoded data hash for data authentication
+		// Hash 用于数据身份验证的 Base64 编码的数据哈希
 		Hash string `json:"hash"`
 
-		// Base64-encoded secret, encrypted with the bot's public RSA key,
-		// required for data decryption
+		// Secret Base64 编码的秘密，使用机器人的 RSA 公钥加密，数据解密所需
 		Secret string `json:"secret"`
 	}
 
-	// PassportElementError represents an error in the Telegram Passport element
-	// which was submitted that should be resolved by the user.
+	// PassportElementError 表示用户需要解决的已提交 Telegram Passport 元素错误
 	PassportElementError interface{}
 
-	// PassportElementErrorDataField represents an issue in one of the data
-	// fields that was provided by the user. The error is considered resolved
-	// when the field's value changes.
+	// PassportElementErrorDataField 表示用户提供的数据字段之一存在问题。当字段的值更改时，错误被视为已解决
 	PassportElementErrorDataField struct {
-		// Error source, must be data
+		// Source 错误来源，必须是 data
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the error, one
-		// of "personal_details", "passport", "driver_license", "identity_card",
-		// "internal_passport", "address"
+		// Type 用户 Telegram Passport 中存在错误的部分，“personal_details”、“passport”、“driver_license”、
+		// “identity_card”、“internal_passport”、“address”之一
 		Type string `json:"type"`
 
-		// Name of the data field which has the error
+		// FieldName 有错误的数据字段名称
 		FieldName string `json:"field_name"`
 
-		// Base64-encoded data hash
+		// DataHash Base64 编码的数据哈希
 		DataHash string `json:"data_hash"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// PassportElementErrorFrontSide represents an issue with the front side of
-	// a document. The error is considered resolved when the file with the front
-	// side of the document changes.
+	// PassportElementErrorFrontSide 表示文档正面存在问题。当文档正面的文件发生更改时，该错误被视为已解决
 	PassportElementErrorFrontSide struct {
-		// Error source, must be front_side
+		// Source 错误来源，必须是 front_side
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the issue, one
-		// of "passport", "driver_license", "identity_card", "internal_passport"
+		// Type 用户 Telegram Passport 中存在问题的部分，“passport”、“driver_license”、“identity_card”、
+		// “internal_passport”之一
 		Type string `json:"type"`
 
-		// Base64-encoded hash of the file with the front side of the document
+		// FileHash 文件正面的 Base64 编码哈希值
 		FileHash string `json:"file_hash"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// PassportElementErrorReverseSide represents an issue with the reverse side
-	// of a document. The error is considered resolved when the file with reverse
-	// side of the document changes.
+	// PassportElementErrorReverseSide 代表文档反面的问题。当文档反面的文件发生更改时，该错误被视为已解决
 	PassportElementErrorReverseSide struct {
-		// Error source, must be reverse_side
+		// Source 错误来源，必须是 reverse_side
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the issue, one
-		// of "driver_license", "identity_card"
+		// Type 用户 Telegram Passport 中存在问题的部分，“driver_license”、“identity_card”之一
 		Type string `json:"type"`
 
-		// Base64-encoded hash of the file with the reverse side of the document
+		// FileHash 文件的 Base64 编码哈希值以及文档的反面
 		FileHash string `json:"file_hash"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// PassportElementErrorSelfie represents an issue with the selfie with a
-	// document. The error is considered resolved when the file with the selfie
-	// changes.
+	// PassportElementErrorSelfie 表示带有文档的自拍照存在问题。当包含自拍照的文件发生更改时，该错误被视为已解决
 	PassportElementErrorSelfie struct {
-		// Error source, must be selfie
+		// Source 错误来源，必须是 selfie
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the issue, one
-		// of "passport", "driver_license", "identity_card", "internal_passport"
+		// Type 用户 Telegram Passport 中存在问题的部分，“passport”、“driver_license”、“identity_card”、
+		// “internal_passport”之一
 		Type string `json:"type"`
 
-		// Base64-encoded hash of the file with the selfie
+		// FileHash 包含自拍照的文件的 Base64 编码哈希
 		FileHash string `json:"file_hash"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// PassportElementErrorFile represents an issue with a document scan. The
-	// error is considered resolved when the file with the document scan changes.
+	// PassportElementErrorFile 表示文档扫描存在问题。当文档扫描的文件发生更改时，该错误被视为已解决
 	PassportElementErrorFile struct {
-		// Error source, must be a file
+		// Source 错误来源，必须是 file
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the issue, one
-		// of "utility_bill", "bank_statement", "rental_agreement",
-		// "passport_registration", "temporary_registration"
+		// Type 用户 Telegram Passport 中存在问题的部分，“utility_bill”、“bank_statement”、
+		// “rental_agreement”、“passport_registration”、“temporary_registration”之一
 		Type string `json:"type"`
 
-		// Base64-encoded file hash
+		// FileHash Base64 编码的文件哈希
 		FileHash string `json:"file_hash"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// PassportElementErrorFiles represents an issue with a list of scans. The
-	// error is considered resolved when the list of files containing the scans
-	// changes.
+	// PassportElementErrorFiles 表示扫描列表存在问题。当包含扫描的文件列表发生更改时，该错误被视为已解决
 	PassportElementErrorFiles struct {
-		// Error source, must be files
+		// Source 错误来源，必须是 files
 		Source string `json:"source"`
 
-		// The section of the user's Telegram Passport which has the issue, one
-		// of "utility_bill", "bank_statement", "rental_agreement",
-		// "passport_registration", "temporary_registration"
+		// Type 用户 Telegram Passport 中存在问题的部分，“utility_bill”、“bank_statement”、
+		// “rental_agreement”、“passport_registration”、“temporary_registration”之一
 		Type string `json:"type"`
 
-		// List of base64-encoded file hashes
+		// FileHashes Base64 编码的文件哈希值列表
 		FileHashes []string `json:"file_hashes"`
 
-		// Error message
+		// Message 错误信息
 		Message string `json:"message"`
 	}
 
-	// Credentials contains encrypted data.
+	// Credentials 包含加密数据。
 	Credentials struct {
 		Data SecureData `json:"secure_data"`
-		// Nonce the same nonce given in the request
+		// Nonce 与请求中给出的随机数相同
 		Nonce string `json:"nonce"`
 	}
 
-	// SecureData is a map of the fields and their encrypted values.
+	// SecureData 是字段及其加密值的映射。
 	SecureData map[string]*SecureValue
-	// PersonalDetails       *SecureValue `json:"personal_details"`
-	// Passport              *SecureValue `json:"passport"`
-	// InternalPassport      *SecureValue `json:"internal_passport"`
-	// DriverLicense         *SecureValue `json:"driver_license"`
-	// IdentityCard          *SecureValue `json:"identity_card"`
-	// Address               *SecureValue `json:"address"`
-	// UtilityBill           *SecureValue `json:"utility_bill"`
-	// BankStatement         *SecureValue `json:"bank_statement"`
-	// RentalAgreement       *SecureValue `json:"rental_agreement"`
-	// PassportRegistration  *SecureValue `json:"passport_registration"`
+	// 可包含以下字段：
+	// PersonalDetails *SecureValue `json:"personal_details"`
+	// Passport *SecureValue `json:"passport"`
+	// InternalPassport *SecureValue `json:"internal_passport"`
+	// DriverLicense *SecureValue `json:"driver_license"`
+	// IdentityCard *SecureValue `json:"identity_card"`
+	// Address *SecureValue `json:"address"`
+	// UtilityBill *SecureValue `json:"utility_bill"`
+	// BankStatement *SecureValue `json:"bank_statement"`
+	// RentalAgreement *SecureValue `json:"rental_agreement"`
+	// PassportRegistration *SecureValue `json:"passport_registration"`
 	// TemporaryRegistration *SecureValue `json:"temporary_registration"`
 
-	// SecureValue contains encrypted values for a SecureData item.
+	// SecureValue 包含 SecureData 项的加密值。
 	SecureValue struct {
 		Data        *DataCredentials   `json:"data"`
 		FrontSide   *FileCredentials   `json:"front_side"`
@@ -279,23 +247,23 @@ type (
 		Files       []*FileCredentials `json:"files"`
 	}
 
-	// DataCredentials contains information required to decrypt data.
+	// DataCredentials 包含解密数据所需的信息。
 	DataCredentials struct {
-		// DataHash checksum of encrypted data
+		// DataHash 加密数据的校验和
 		DataHash string `json:"data_hash"`
-		// Secret of encrypted data
+		// Secret 加密数据的密钥
 		Secret string `json:"secret"`
 	}
 
-	// FileCredentials contains information required to decrypt files.
+	// FileCredentials 包含解密文件所需的信息。
 	FileCredentials struct {
-		// FileHash checksum of encrypted data
+		// FileHash 加密数据的校验和
 		FileHash string `json:"file_hash"`
-		// Secret of encrypted data
+		// Secret 加密数据的密钥
 		Secret string `json:"secret"`
 	}
 
-	// PersonalDetails https://core.telegram.org/passport#personaldetails
+	// PersonalDetails 个人详细信息；参见 https://core.telegram.org/passport#personaldetails
 	PersonalDetails struct {
 		FirstName            string `json:"first_name"`
 		LastName             string `json:"last_name"`
@@ -309,7 +277,7 @@ type (
 		MiddleNameNative     string `json:"middle_name_native"`
 	}
 
-	// IDDocumentData https://core.telegram.org/passport#iddocumentdata
+	// IDDocumentData 参见 https://core.telegram.org/passport#iddocumentdata
 	IDDocumentData struct {
 		DocumentNumber string `json:"document_no"`
 		ExpiryDate     string `json:"expiry_date"`
