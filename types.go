@@ -13,17 +13,25 @@ import (
 
 // APIResponse 是来自 Telegram API 的响应，其结果以原始形式存储。
 type APIResponse struct {
-	Ok          bool                `json:"ok"`
-	Result      json.RawMessage     `json:"result,omitempty"`
-	ErrorCode   int                 `json:"error_code,omitempty"`
-	Description string              `json:"description,omitempty"`
-	Parameters  *ResponseParameters `json:"parameters,omitempty"`
+	// Ok 如果一切正常（商品可用等）并且机器人已准备好继续处理订单，请指定 True。如果有任何问题，请使用 False
+	Ok bool `json:"ok"`
+	// Result 查询的结果。必须是“批准”以允许用户加入聊天，“拒绝”以禁止用户加入聊天，或“排队”以将决定留给其他管理员；对应 JSON 协议字面量依次为 `approve`、`decline`、`queue`
+	Result json.RawMessage `json:"result,omitempty"`
+	// ErrorCode 字段说明待补充。
+	ErrorCode int `json:"error_code,omitempty"`
+	// Description 命令的描述； 1-256 个字符
+	Description string `json:"description,omitempty"`
+	// Parameters 字段说明待补充。
+	Parameters *ResponseParameters `json:"parameters,omitempty"`
 }
 
 // Error 是包含 Telegram API 返回的额外信息的错误。
 type Error struct {
-	Code    int
+	// Code 字段说明待补充。
+	Code int
+	// Message 可选。业务介绍的消息文本
 	Message string
+	// ResponseParameters 嵌入基础配置。
 	ResponseParameters
 }
 
@@ -142,6 +150,56 @@ func (u *Update) FromChat() *Chat {
 		return u.CallbackQuery.Message.Chat
 	default:
 		return nil
+	}
+}
+
+// ChatID 返回发生更新的聊天 ID；无法确定时返回 0。
+func (u *Update) ChatID() int64 {
+	if u == nil {
+		return 0
+	}
+	if chat := u.FromChat(); chat != nil {
+		return chat.ID
+	}
+	return 0
+}
+
+// UserID 返回触发更新的用户 ID；无法确定时返回 0。
+func (u *Update) UserID() int64 {
+	if u == nil {
+		return 0
+	}
+	if user := u.SentFrom(); user != nil {
+		return user.ID
+	}
+	return 0
+}
+
+// MessageID 返回更新中消息的 ID；无法确定时返回 0。
+func (u *Update) MessageID() int64 {
+	if u == nil {
+		return 0
+	}
+
+	switch {
+	case u.Message != nil:
+		return u.Message.MessageID
+	case u.GuestMessage != nil:
+		return u.GuestMessage.MessageID
+	case u.EditedMessage != nil:
+		return u.EditedMessage.MessageID
+	case u.ChannelPost != nil:
+		return u.ChannelPost.MessageID
+	case u.EditedChannelPost != nil:
+		return u.EditedChannelPost.MessageID
+	case u.BusinessMessage != nil:
+		return u.BusinessMessage.MessageID
+	case u.EditedBusinessMessage != nil:
+		return u.EditedBusinessMessage.MessageID
+	case u.CallbackQuery != nil && u.CallbackQuery.Message != nil:
+		return u.CallbackQuery.Message.MessageID
+	default:
+		return 0
 	}
 }
 
@@ -669,6 +727,7 @@ func (m *Message) CommandArguments() string {
 
 // MessageID 该对象代表唯一的消息标识符
 type MessageID struct {
+	// MessageID 唯一的消息标识符。在特定情况下（例如，包含发送到大型聊天的视频的消息），服务器可能会自动安排消息而不是立即发送。在这种情况下，该字段将为 0，并且相关消息在实际发送之前将不可用
 	MessageID int `json:"message_id"`
 }
 
@@ -1286,23 +1345,40 @@ type ChatInviteLink struct {
 }
 
 type ChatAdministratorRights struct {
-	IsAnonymous             bool `json:"is_anonymous"`
-	CanManageChat           bool `json:"can_manage_chat"`
-	CanDeleteMessages       bool `json:"can_delete_messages"`
-	CanManageVideoChats     bool `json:"can_manage_video_chats"`
-	CanRestrictMembers      bool `json:"can_restrict_members"`
-	CanPromoteMembers       bool `json:"can_promote_members"`
-	CanChangeInfo           bool `json:"can_change_info"`
-	CanInviteUsers          bool `json:"can_invite_users"`
-	CanPostStories          bool `json:"can_post_stories"`
-	CanEditStories          bool `json:"can_edit_stories"`
-	CanDeleteStories        bool `json:"can_delete_stories"`
-	CanPostMessages         bool `json:"can_post_messages,omitempty"`
-	CanEditMessages         bool `json:"can_edit_messages,omitempty"`
-	CanPinMessages          bool `json:"can_pin_messages,omitempty"`
-	CanManageTopics         bool `json:"can_manage_topics,omitempty"`
+	// IsAnonymous 当用户在聊天中的存在被隐藏
+	IsAnonymous bool `json:"is_anonymous"`
+	// CanManageChat 确实如此，如果管理员可以访问聊天事件日志、获取增强列表、查看隐藏的超级群和频道成员、报告垃圾邮件、忽略慢速模式以及将消息发送到聊天而无需支付 Telegram Stars。由任何其他管理员权限暗示
+	CanManageChat bool `json:"can_manage_chat"`
+	// CanDeleteMessages 当管理员可以删除其他用户的消息
+	CanDeleteMessages bool `json:"can_delete_messages"`
+	// CanManageVideoChats 确实如此，如果管理员可以管理视频聊天
+	CanManageVideoChats bool `json:"can_manage_video_chats"`
+	// CanRestrictMembers 当管理员可以限制、禁止或取消禁止聊天成员，或者访问超级群统计信息
+	CanRestrictMembers bool `json:"can_restrict_members"`
+	// CanPromoteMembers 当管理员可以添加具有其自身权限子集的新管理员或直接或间接降级他们已提升的管理员（由用户指定的管理员提升）
+	CanPromoteMembers bool `json:"can_promote_members"`
+	// CanChangeInfo 当允许用户更改聊天标题、照片和其他设置
+	CanChangeInfo bool `json:"can_change_info"`
+	// CanInviteUsers 当允许用户邀请新用户加入聊天
+	CanInviteUsers bool `json:"can_invite_users"`
+	// CanPostStories 确实如此，如果管理员可以在聊天中发布故事
+	CanPostStories bool `json:"can_post_stories"`
+	// CanEditStories 确实如此，如果管理员可以编辑其他用户发布的故事、将故事发布到聊天页面、固定聊天故事以及访问聊天的故事存档
+	CanEditStories bool `json:"can_edit_stories"`
+	// CanDeleteStories 当管理员可以删除其他用户发布的故事
+	CanDeleteStories bool `json:"can_delete_stories"`
+	// CanPostMessages 可选。确实如此，如果管理员可以在频道中发布消息、批准建议的帖子或访问频道统计数据；仅适用于频道
+	CanPostMessages bool `json:"can_post_messages,omitempty"`
+	// CanEditMessages 可选。确实如此，如果管理员可以编辑其他用户的消息并且可以固定消息；仅适用于频道
+	CanEditMessages bool `json:"can_edit_messages,omitempty"`
+	// CanPinMessages 可选。如果允许用户固定消息，则为 true；仅适用于团体和超团体
+	CanPinMessages bool `json:"can_pin_messages,omitempty"`
+	// CanManageTopics 可选。当允许用户创建、重命名、关闭和重新打开论坛主题；仅适用于超级群
+	CanManageTopics bool `json:"can_manage_topics,omitempty"`
+	// CanManageDirectMessages 可选。确实如此，如果管理员可以管理频道的直接消息并拒绝建议的帖子；仅适用于频道
 	CanManageDirectMessages bool `json:"can_manage_direct_messages,omitempty"`
-	CanManageTags           bool `json:"can_manage_tags,omitempty"`
+	// CanManageTags 可选。确实，如果管理员可以编辑普通会员的标签；仅适用于团体和超团体。如果省略，则默认为 can_pin_messages 的值
+	CanManageTags bool `json:"can_manage_tags,omitempty"`
 }
 
 // ChatMember 表示聊天中的一名成员信息
@@ -1522,9 +1598,12 @@ type BotCommand struct {
 // 现有 API 兼容，本类型继续使用扁平字段表示全部 scope 变体；新的 BotCommandScope*
 // 结构位于 types_extra.go 中，用于生成代码和精确联合编解码。
 type BotCommandScope struct {
-	Type   string `json:"type"`
-	ChatID int64  `json:"chat_id,omitempty"`
-	UserID int64  `json:"user_id,omitempty"`
+	// Type 背景填充的类型，始终为“freeform_gradient”
+	Type string `json:"type"`
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64 `json:"chat_id,omitempty"`
+	// UserID 目标用户的唯一标识符
+	UserID int64 `json:"user_id,omitempty"`
 }
 
 // MenuButton 表示私聊中机器人的菜单按钮。
@@ -1569,11 +1648,13 @@ type BaseInputMedia struct {
 
 // InputMediaPhoto 代表要发送的照片
 type InputMediaPhoto struct {
+	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
 }
 
 // InputMediaVideo 代表要发送的视频
 type InputMediaVideo struct {
+	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
 	// 发送的文件的缩略图；如果缩略图生成可以忽略
 	// 该文件受服务器端支持。
@@ -1592,6 +1673,7 @@ type InputMediaVideo struct {
 
 // InputMediaAnimation 表示要发送的动画文件（GIF 或 H.264/MPEG-4 AVC 无声视频）
 type InputMediaAnimation struct {
+	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
 	// 发送的文件的缩略图；如果缩略图生成可以忽略
 	// 该文件受服务器端支持。
@@ -1608,6 +1690,7 @@ type InputMediaAnimation struct {
 
 // InputMediaAudio 表示将被视为要发送的音乐的音频文件
 type InputMediaAudio struct {
+	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
 	// 发送的文件的缩略图；如果缩略图生成可以忽略
 	// 该文件受服务器端支持。
@@ -1624,6 +1707,7 @@ type InputMediaAudio struct {
 
 // InputMediaDocument 代表要发送的一般文件
 type InputMediaDocument struct {
+	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
 	// 发送的文件的缩略图；如果缩略图生成可以忽略
 	// 该文件受服务器端支持。
@@ -2020,17 +2104,24 @@ type InlineQueryResultAudio struct {
 // InlineQueryResultContact 代表具有电话号码的联系人。默认情况下，此联系人将由用户发送。或者，您可以使用
 // input_message_content 发送包含指定内容而不是联系人的消息
 type InlineQueryResultContact struct {
-	Type                string                `json:"type"`         // Type 结果类型，必须联系
-	ID                  string                `json:"id"`           // ID 该结果的唯一标识符，1-64 字节
-	PhoneNumber         string                `json:"phone_number"` // PhoneNumber 联系人电话号码
-	FirstName           string                `json:"first_name"`   // FirstName 联系人的名字
-	LastName            string                `json:"last_name"`
-	VCard               string                `json:"vcard"`
-	ReplyMarkup         *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
-	InputMessageContent interface{}           `json:"input_message_content,omitempty"`
-	ThumbURL            string                `json:"thumb_url"`
-	ThumbWidth          int                   `json:"thumb_width"`
-	ThumbHeight         int                   `json:"thumb_height"`
+	Type        string `json:"type"`         // Type 结果类型，必须联系
+	ID          string `json:"id"`           // ID 该结果的唯一标识符，1-64 字节
+	PhoneNumber string `json:"phone_number"` // PhoneNumber 联系人电话号码
+	FirstName   string `json:"first_name"`   // FirstName 联系人的名字
+	// LastName 可选。联系人的姓氏
+	LastName string `json:"last_name"`
+	// VCard 字段说明待补充。
+	VCard string `json:"vcard"`
+	// ReplyMarkup 可选。内联键盘附加到消息
+	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
+	// InputMessageContent 可选。要发送的消息内容而不是联系人
+	InputMessageContent interface{} `json:"input_message_content,omitempty"`
+	// ThumbURL 字段说明待补充。
+	ThumbURL string `json:"thumb_url"`
+	// ThumbWidth 字段说明待补充。
+	ThumbWidth int `json:"thumb_width"`
+	// ThumbHeight 字段说明待补充。
+	ThumbHeight int `json:"thumb_height"`
 }
 
 // InlineQueryResultGame 代表一个游戏
@@ -2565,6 +2656,7 @@ type PreCheckoutQuery struct {
 }
 
 // ChatID 表示数字聊天 ID 或 @username。
+// Value 联合类型的实际值。
 type ChatID struct{ Value any }
 
 // MarshalJSON 只允许输出 int64 或 string。
@@ -6131,6 +6223,7 @@ var replyMarkupSpec = unionSpec{name: "ReplyMarkup", variants: []unionVariant{
 }}
 
 // MaybeInaccessibleMessage wraps either a full Message or an InaccessibleMessage
+// Value 联合类型的实际值。
 type MaybeInaccessibleMessage struct{ Value any }
 
 func (value MaybeInaccessibleMessage) MarshalJSON() ([]byte, error) {
@@ -6145,6 +6238,7 @@ func (value *MaybeInaccessibleMessage) UnmarshalJSON(data []byte) error {
 }
 
 // MessageOrigin wraps the concrete origin selected by its type field
+// Value 联合类型的实际值。
 type MessageOrigin struct{ Value any }
 
 func (value MessageOrigin) MarshalJSON() ([]byte, error) {
@@ -6158,6 +6252,7 @@ func (value *MessageOrigin) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type PaidMedia struct{ Value any }
 
 func (value PaidMedia) MarshalJSON() ([]byte, error) { return paidMediaSpec.marshal(value.Value) }
@@ -6169,6 +6264,7 @@ func (value *PaidMedia) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputPollMedia struct{ Value any }
 
 func (value InputPollMedia) MarshalJSON() ([]byte, error) {
@@ -6182,6 +6278,7 @@ func (value *InputPollMedia) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputPollOptionMedia struct{ Value any }
 
 func (value InputPollOptionMedia) MarshalJSON() ([]byte, error) {
@@ -6195,6 +6292,7 @@ func (value *InputPollOptionMedia) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type BackgroundFill struct{ Value any }
 
 func (value BackgroundFill) MarshalJSON() ([]byte, error) {
@@ -6208,6 +6306,7 @@ func (value *BackgroundFill) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type BackgroundType struct{ Value any }
 
 func (value BackgroundType) MarshalJSON() ([]byte, error) {
@@ -6221,6 +6320,7 @@ func (value *BackgroundType) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type StoryAreaType struct{ Value any }
 
 func (value StoryAreaType) MarshalJSON() ([]byte, error) {
@@ -6234,6 +6334,7 @@ func (value *StoryAreaType) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type ReactionType struct{ Value any }
 
 func (value ReactionType) MarshalJSON() ([]byte, error) { return reactionTypeSpec.marshal(value.Value) }
@@ -6245,6 +6346,7 @@ func (value *ReactionType) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type OwnedGift struct{ Value any }
 
 func (value OwnedGift) MarshalJSON() ([]byte, error) { return ownedGiftSpec.marshal(value.Value) }
@@ -6256,6 +6358,7 @@ func (value *OwnedGift) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type ChatBoostSource struct{ Value any }
 
 func (value ChatBoostSource) MarshalJSON() ([]byte, error) {
@@ -6269,6 +6372,7 @@ func (value *ChatBoostSource) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputMedia struct{ Value any }
 
 func (value InputMedia) MarshalJSON() ([]byte, error) { return inputMediaSpec.marshal(value.Value) }
@@ -6280,6 +6384,7 @@ func (value *InputMedia) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputPaidMedia struct{ Value any }
 
 func (value InputPaidMedia) MarshalJSON() ([]byte, error) {
@@ -6293,6 +6398,7 @@ func (value *InputPaidMedia) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputProfilePhoto struct{ Value any }
 
 func (value InputProfilePhoto) MarshalJSON() ([]byte, error) {
@@ -6306,6 +6412,7 @@ func (value *InputProfilePhoto) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputStoryContent struct{ Value any }
 
 func (value InputStoryContent) MarshalJSON() ([]byte, error) {
@@ -6319,6 +6426,7 @@ func (value *InputStoryContent) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type RichText struct{ Value any }
 
 func (value RichText) MarshalJSON() ([]byte, error) {
@@ -6356,6 +6464,7 @@ func (value *RichText) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type RichBlock struct{ Value any }
 
 func (value RichBlock) MarshalJSON() ([]byte, error) { return richBlockSpec.marshal(value.Value) }
@@ -6367,6 +6476,7 @@ func (value *RichBlock) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputRichBlock struct{ Value any }
 
 func (value InputRichBlock) MarshalJSON() ([]byte, error) {
@@ -6380,6 +6490,7 @@ func (value *InputRichBlock) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InlineQueryResult struct{ Value any }
 
 func (value InlineQueryResult) MarshalJSON() ([]byte, error) {
@@ -6393,6 +6504,7 @@ func (value *InlineQueryResult) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputMessageContent struct{ Value any }
 
 func (value InputMessageContent) MarshalJSON() ([]byte, error) {
@@ -6406,6 +6518,7 @@ func (value *InputMessageContent) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type RevenueWithdrawalState struct{ Value any }
 
 func (value RevenueWithdrawalState) MarshalJSON() ([]byte, error) {
@@ -6419,6 +6532,7 @@ func (value *RevenueWithdrawalState) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type TransactionPartner struct{ Value any }
 
 func (value TransactionPartner) MarshalJSON() ([]byte, error) {
@@ -6432,6 +6546,7 @@ func (value *TransactionPartner) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type InputRichMessageMediaValue struct{ Value any }
 
 func (value InputRichMessageMediaValue) MarshalJSON() ([]byte, error) {
@@ -6445,6 +6560,7 @@ func (value *InputRichMessageMediaValue) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// Value 联合类型的实际值。
 type ReplyMarkup struct{ Value any }
 
 func (value ReplyMarkup) MarshalJSON() ([]byte, error) { return replyMarkupSpec.marshal(value.Value) }
@@ -6457,6 +6573,7 @@ func (value *ReplyMarkup) UnmarshalJSON(data []byte) error {
 }
 
 // MessageOrBool is the result union used by editing methods
+// Value 联合类型的实际值。
 type MessageOrBool struct{ Value any }
 
 func (value MessageOrBool) MarshalJSON() ([]byte, error) {

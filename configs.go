@@ -138,7 +138,9 @@ type RequestFileData interface {
 // FileBytes 包含有关要上传的一组字节的信息
 // 作为文件。
 type FileBytes struct {
-	Name  string
+	// Name 机器人的名字
+	Name string
+	// Bytes 字段说明待补充。
 	Bytes []byte
 }
 
@@ -156,7 +158,9 @@ func (fb FileBytes) SendData() string {
 
 // FileReader 包含有关要作为文件上传的阅读器的信息。
 type FileReader struct {
-	Name   string
+	// Name 机器人的名字
+	Name string
+	// Reader 字段说明待补充。
 	Reader io.Reader
 }
 
@@ -267,20 +271,20 @@ func (CloseConfig) params() (Params, error) {
 
 // BaseChat 是所有聊天配置类型的基本类型。
 type BaseChat struct {
-	ChatID                   int64 // 必填
-	ChannelUsername          string
-	ProtectContent           bool
-	ReplyToMessageID         int
-	ReplyMarkup              interface{}
-	DisableNotification      bool
-	AllowSendingWithoutReply bool
+	ChatID                   int64       // 必填。目标聊天或频道的 ID。
+	ChannelUsername          string      // 可选。目标频道用户名，与 ChatID 二选一。
+	ProtectContent           bool        // 可选。为 true 时保护消息内容，防止被转发或保存。
+	ReplyToMessageID         int64       // 可选。要回复的消息 ID。
+	ReplyMarkup              interface{} // 可选。内联键盘、自定义回复键盘或回复按钮。
+	DisableNotification      bool        // 可选。为 true 时静默发送消息。
+	AllowSendingWithoutReply bool        // 可选。即使 ReplyToMessageID 对应的消息不存在也允许发送。
 }
 
 func (chat *BaseChat) params() (Params, error) {
 	params := make(Params)
 
 	params.AddFirstValid("chat_id", chat.ChatID, chat.ChannelUsername)
-	params.AddNonZero("reply_to_message_id", chat.ReplyToMessageID)
+	params.AddNonZero64("reply_to_message_id", chat.ReplyToMessageID)
 	params.AddBool("disable_notification", chat.DisableNotification)
 	params.AddBool("allow_sending_without_reply", chat.AllowSendingWithoutReply)
 	params.AddBool("protect_content", chat.ProtectContent)
@@ -292,7 +296,9 @@ func (chat *BaseChat) params() (Params, error) {
 
 // BaseFile 是所有文件配置类型的基本类型。
 type BaseFile struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
+	// File 字段说明待补充。
 	File RequestFileData
 }
 
@@ -302,11 +308,16 @@ func (file BaseFile) params() (Params, error) {
 
 // BaseEdit 是所有聊天编辑的基本类型。
 type BaseEdit struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	MessageID       int
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
+	// InlineMessageID 可选。发起查询的通过机器人以内联模式发送的消息的标识符
 	InlineMessageID string
-	ReplyMarkup     *InlineKeyboardMarkup
+	// ReplyMarkup 可选。内联键盘附加到消息
+	ReplyMarkup *InlineKeyboardMarkup
 }
 
 func (edit BaseEdit) params() (Params, error) {
@@ -326,10 +337,15 @@ func (edit BaseEdit) params() (Params, error) {
 
 // MessageConfig 包含有关 SendMessage 请求的信息。
 type MessageConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	Text                  string
-	ParseMode             string
-	Entities              []MessageEntity
+	// Text 任务文本
+	Text string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// Entities 可选。文本中出现的特殊实体
+	Entities []MessageEntity
+	// DisableWebPagePreview 字段说明待补充。
 	DisableWebPagePreview bool
 }
 
@@ -353,14 +369,21 @@ func (config MessageConfig) method() string {
 
 // ForwardConfig 包含有关 ForwardMessage 请求的信息。
 type ForwardConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	FromChatID              int64 // 必填
-	FromChannelUsername     string
-	MessageID               int // 必填
-	MessageThreadID         int64
-	DirectMessagesTopicID   int64
-	VideoStartTimestamp     int64
-	MessageEffectID         string
+	FromChatID int64 // 必填
+	// FromChannelUsername 字段说明待补充。
+	FromChannelUsername string
+	MessageID           int // 必填
+	// MessageThreadID 论坛主题的唯一标识符
+	MessageThreadID int64
+	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
+	DirectMessagesTopicID int64
+	// VideoStartTimestamp 消息中复制的视频的新开始时间戳
+	VideoStartTimestamp int64
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅在复制到私人聊天时可用
+	MessageEffectID string
+	// SuggestedPostParameters 一个 JSON 序列化对象，包含要发送的建议帖子的参数；仅适用于直接消息聊天。如果该消息是作为对另一个建议帖子的回复而发送的，则该建议帖子将被自动拒绝
 	SuggestedPostParameters *SuggestedPostParameters
 }
 
@@ -387,21 +410,36 @@ func (config ForwardConfig) method() string {
 
 // CopyMessageConfig 包含有关 copyMessage 请求的信息。
 type CopyMessageConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	FromChatID              int64
-	FromChannelUsername     string
-	MessageID               int
-	Caption                 string
-	ParseMode               string
-	CaptionEntities         []MessageEntity
-	MessageThreadID         int64
-	DirectMessagesTopicID   int64
-	VideoStartTimestamp     int64
-	ShowCaptionAboveMedia   bool
-	AllowPaidBroadcast      bool
-	MessageEffectID         string
+	// FromChatID 发送原始消息的聊天的唯一标识符（或目标机器人、超级群或频道的用户名，格式为 @username）
+	FromChatID int64
+	// FromChannelUsername 字段说明待补充。
+	FromChannelUsername string
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
+	CaptionEntities []MessageEntity
+	// MessageThreadID 论坛主题的唯一标识符
+	MessageThreadID int64
+	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
+	DirectMessagesTopicID int64
+	// VideoStartTimestamp 消息中复制的视频的新开始时间戳
+	VideoStartTimestamp int64
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅在复制到私人聊天时可用
+	MessageEffectID string
+	// SuggestedPostParameters 一个 JSON 序列化对象，包含要发送的建议帖子的参数；仅适用于直接消息聊天。如果该消息是作为对另一个建议帖子的回复而发送的，则该建议帖子将被自动拒绝
 	SuggestedPostParameters *SuggestedPostParameters
-	ReplyParameters         *ReplyParameters
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
 }
 
 func (config CopyMessageConfig) params() (Params, error) {
@@ -437,10 +475,15 @@ func (config CopyMessageConfig) method() string {
 
 // PhotoConfig 包含有关 SendPhoto 请求的信息。
 type PhotoConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb           RequestFileData
-	Caption         string
-	ParseMode       string
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
 }
 
@@ -479,14 +522,22 @@ func (config PhotoConfig) files() []RequestFile {
 
 // AudioConfig 包含有关 SendAudio 请求的信息。
 type AudioConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb           RequestFileData
-	Caption         string
-	ParseMode       string
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
-	Duration        int
-	Performer       string
-	Title           string
+	// Duration 发送者定义的视频持续时间（以秒为单位）
+	Duration int
+	// Performer 可选。由发送者或音频标签定义的音频执行者
+	Performer string
+	// Title 可选。由发送者或音频标签定义的音频标题
+	Title string
 }
 
 func (config AudioConfig) params() (Params, error) {
@@ -527,11 +578,17 @@ func (config AudioConfig) files() []RequestFile {
 
 // DocumentConfig 包含有关 SendDocument 请求的信息。
 type DocumentConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb                       RequestFileData
-	Caption                     string
-	ParseMode                   string
-	CaptionEntities             []MessageEntity
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
+	CaptionEntities []MessageEntity
+	// DisableContentTypeDetection 可选。对使用 multipart/form-data 上传的文件禁用自动服务器端内容类型检测。如果文档作为相册的一部分发送，则始终为 True
 	DisableContentTypeDetection bool
 }
 
@@ -567,6 +624,7 @@ func (config DocumentConfig) files() []RequestFile {
 
 // StickerConfig 包含有关 SendSticker 请求的信息。
 type StickerConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
 }
 
@@ -587,28 +645,50 @@ func (config StickerConfig) files() []RequestFile {
 
 // VideoConfig 包含有关 SendVideo 请求的信息。
 type VideoConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb                   RequestFileData
-	Cover                   RequestFileData
-	Duration                int
-	Width                   int
-	Height                  int
-	StartTimestamp          int
-	Caption                 string
-	ParseMode               string
-	CaptionEntities         []MessageEntity
-	BusinessConnectionID    string
-	MessageThreadID         int64
-	DirectMessagesTopicID   int64
-	ReceiverUserID          int64
-	CallbackQueryID         string
-	SupportsStreaming       bool
-	ShowCaptionAboveMedia   bool
-	HasSpoiler              bool
-	AllowPaidBroadcast      bool
-	MessageEffectID         string
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Cover 可选。消息中视频的封面。传递 file_id 以发送 Telegram 服务器上存在的文件（推荐），传递 Telegram 的 HTTP URL 以从互联网获取文件，或传递“attach://<file_attach_name>”以使用 <file_attach_name> 名称下的 multipart/form-data 上传新文件。有关发送文件的更多信息 »
+	Cover RequestFileData
+	// Duration 发送者定义的视频持续时间（以秒为单位）
+	Duration int
+	// Width 视频宽度由发送者定义
+	Width int
+	// Height 发送者定义的视频高度
+	Height int
+	// StartTimestamp 可选。消息中视频的开始时间戳
+	StartTimestamp int
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
+	CaptionEntities []MessageEntity
+	// BusinessConnectionID 业务连接的唯一标识符
+	BusinessConnectionID string
+	// MessageThreadID 论坛主题的唯一标识符
+	MessageThreadID int64
+	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
+	DirectMessagesTopicID int64
+	// ReceiverUserID 接收消息的用户的标识符
+	ReceiverUserID int64
+	// CallbackQueryID 要回答的查询的唯一标识符
+	CallbackQueryID string
+	// SupportsStreaming 可选。如果上传的视频适合流式传输，则传递 True
+	SupportsStreaming bool
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool
+	// HasSpoiler 可选。如果动画需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅在复制到私人聊天时可用
+	MessageEffectID string
+	// SuggestedPostParameters 一个 JSON 序列化对象，包含要发送的建议帖子的参数；仅适用于直接消息聊天。如果该消息是作为对另一个建议帖子的回复而发送的，则该建议帖子将被自动拒绝
 	SuggestedPostParameters *SuggestedPostParameters
-	ReplyParameters         *ReplyParameters
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
 }
 
 func (config VideoConfig) params() (Params, error) {
@@ -673,25 +753,44 @@ func (config VideoConfig) files() []RequestFile {
 
 // AnimationConfig 包含有关 SendAnimation 请求的信息。
 type AnimationConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Duration                int
-	Width                   int
-	Height                  int
-	Thumb                   RequestFileData
-	Caption                 string
-	ParseMode               string
-	CaptionEntities         []MessageEntity
-	BusinessConnectionID    string
-	MessageThreadID         int64
-	DirectMessagesTopicID   int64
-	ReceiverUserID          int64
-	CallbackQueryID         string
-	ShowCaptionAboveMedia   bool
-	HasSpoiler              bool
-	AllowPaidBroadcast      bool
-	MessageEffectID         string
+	// Duration 发送者定义的视频持续时间（以秒为单位）
+	Duration int
+	// Width 视频宽度由发送者定义
+	Width int
+	// Height 发送者定义的视频高度
+	Height int
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
+	CaptionEntities []MessageEntity
+	// BusinessConnectionID 业务连接的唯一标识符
+	BusinessConnectionID string
+	// MessageThreadID 论坛主题的唯一标识符
+	MessageThreadID int64
+	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
+	DirectMessagesTopicID int64
+	// ReceiverUserID 接收消息的用户的标识符
+	ReceiverUserID int64
+	// CallbackQueryID 要回答的查询的唯一标识符
+	CallbackQueryID string
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool
+	// HasSpoiler 可选。如果动画需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅在复制到私人聊天时可用
+	MessageEffectID string
+	// SuggestedPostParameters 一个 JSON 序列化对象，包含要发送的建议帖子的参数；仅适用于直接消息聊天。如果该消息是作为对另一个建议帖子的回复而发送的，则该建议帖子将被自动拒绝
 	SuggestedPostParameters *SuggestedPostParameters
-	ReplyParameters         *ReplyParameters
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
 }
 
 func (config AnimationConfig) params() (Params, error) {
@@ -747,10 +846,14 @@ func (config AnimationConfig) files() []RequestFile {
 
 // VideoNoteConfig 包含有关 SendVideoNote 请求的信息。
 type VideoNoteConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb    RequestFileData
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Duration 发送者定义的视频持续时间（以秒为单位）
 	Duration int
-	Length   int
+	// Length UTF-16 代码单元中实体的长度
+	Length int
 }
 
 func (config VideoNoteConfig) params() (Params, error) {
@@ -784,12 +887,18 @@ func (config VideoNoteConfig) files() []RequestFile {
 
 // VoiceConfig 包含有关 SendVoice 请求的信息。
 type VoiceConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
-	Thumb           RequestFileData
-	Caption         string
-	ParseMode       string
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
-	Duration        int
+	// Duration 发送者定义的视频持续时间（以秒为单位）
+	Duration int
 }
 
 func (config VoiceConfig) params() (Params, error) {
@@ -828,6 +937,7 @@ func (config VoiceConfig) files() []RequestFile {
 
 // LocationConfig 包含有关 SendLocation 请求的信息。
 type LocationConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
 	Latitude             float64 // 必填
 	Longitude            float64 // 必填
@@ -856,6 +966,7 @@ func (config LocationConfig) method() string {
 
 // EditMessageLiveLocationConfig 允许您更新实时位置。
 type EditMessageLiveLocationConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
 	Latitude             float64 // 必填
 	Longitude            float64 // 必填
@@ -882,6 +993,7 @@ func (config EditMessageLiveLocationConfig) method() string {
 
 // StopMessageLiveLocationConfig 停止更新实时位置。
 type StopMessageLiveLocationConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
 }
 
@@ -895,14 +1007,19 @@ func (config StopMessageLiveLocationConfig) method() string {
 
 // VenueConfig 包含有关 SendVenue 请求的信息。
 type VenueConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	Latitude        float64 // 必填
-	Longitude       float64 // 必填
-	Title           string  // 必填
-	Address         string  // 必填
-	FoursquareID    string
-	FoursquareType  string
-	GooglePlaceID   string
+	Latitude  float64 // 必填
+	Longitude float64 // 必填
+	Title     string  // 必填
+	Address   string  // 必填
+	// FoursquareID 可选。场地的 Foursquare 标识符（如果已知）
+	FoursquareID string
+	// FoursquareType 可选。场地的 Foursquare 类型（如果已知）。 （例如，“arts_entertainment/default”、“arts_entertainment/aquarium”或“food/icecream”。）
+	FoursquareType string
+	// GooglePlaceID 可选。地点的 Google 地方信息标识符
+	GooglePlaceID string
+	// GooglePlaceType 可选。 Google 地方信息的场地类型。 （请参阅支持的类型。）
 	GooglePlaceType string
 }
 
@@ -927,11 +1044,16 @@ func (config VenueConfig) method() string {
 
 // ContactConfig 允许您发送联系人。
 type ContactConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
+	// PhoneNumber 联系人电话号码
 	PhoneNumber string
-	FirstName   string
-	LastName    string
-	VCard       string
+	// FirstName 可选。私人聊天中对方的名字
+	FirstName string
+	// LastName 可选。私人聊天中对方的姓氏
+	LastName string
+	// VCard 字段说明待补充。
+	VCard string
 }
 
 func (config ContactConfig) params() (Params, error) {
@@ -952,39 +1074,72 @@ func (config ContactConfig) method() string {
 
 // SendPollConfig 允许您发送民意调查。
 type SendPollConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	BusinessConnectionID   *string
-	MessageThreadID        *int64
-	Question               string
-	QuestionParseMode      *string
-	QuestionEntities       *[]MessageEntity
-	Options                []string
-	InputPollOptions       []InputPollOption
-	IsAnonymous            bool
-	Type                   string
-	AllowsMultipleAnswers  bool
-	AllowsRevoting         *bool
-	ShuffleOptions         *bool
-	AllowAddingOptions     *bool
+	// BusinessConnectionID 业务连接的唯一标识符
+	BusinessConnectionID *string
+	// MessageThreadID 论坛主题的唯一标识符
+	MessageThreadID *int64
+	// Question 投票问题，1-300 个字符
+	Question string
+	// QuestionParseMode 解析问题中实体的模式。有关更多详细信息，请参阅格式选项。目前，仅允许自定义表情符号实体
+	QuestionParseMode *string
+	// QuestionEntities 可选。问题中出现的特殊实体。目前，民意调查问题中仅允许自定义表情符号实体
+	QuestionEntities *[]MessageEntity
+	// Options 投票选项列表
+	Options []string
+	// InputPollOptions 字段说明待补充。
+	InputPollOptions []InputPollOption
+	// IsAnonymous 当用户在聊天中的存在被隐藏
+	IsAnonymous bool
+	// Type 背景填充的类型，始终为“freeform_gradient”
+	Type string
+	// AllowsMultipleAnswers 是的，如果民意调查允许多个答案
+	AllowsMultipleAnswers bool
+	// AllowsRevoting 是的，如果民意调查允许更改所选的答案选项
+	AllowsRevoting *bool
+	// ShuffleOptions 如果投票选项必须以随机顺序显示，则传递 True
+	ShuffleOptions *bool
+	// AllowAddingOptions 如果答案选项可以在创建后添加到投票中，则通过 True；不支持匿名投票和测验
+	AllowAddingOptions *bool
+	// HideResultsUntilCloses 如果投票结果必须仅在投票结束后显示，则通过 True
 	HideResultsUntilCloses *bool
-	MembersOnly            *bool
-	CountryCodes           *[]string
-	CorrectOptionID        int64
-	CorrectOptionIDs       *[]int64
-	Explanation            string
-	ExplanationParseMode   string
-	ExplanationEntities    []MessageEntity
-	ExplanationMedia       *InputPollMedia
-	OpenPeriod             int
-	CloseDate              int
-	IsClosed               bool
-	Description            *string
-	DescriptionParseMode   *string
-	DescriptionEntities    *[]MessageEntity
-	Media                  *InputPollMedia
-	AllowPaidBroadcast     *bool
-	MessageEffectID        *string
-	ReplyParameters        *ReplyParameters
+	// MembersOnly 如果投票仅限于最初发送投票的聊天室成员超过 24 小时的用户，则为 true
+	MembersOnly *bool
+	// CountryCodes 可选。两个字母的 ISO 3166-1 alpha-2 国家/地区代码列表，指示符合赠品资格的用户必须来自的国家/地区。如果为空，则所有用户都可以参与赠品。拥有在 Fragment 上购买的电话号码的用户可以随时参与赠品活动
+	CountryCodes *[]string
+	// CorrectOptionID 字段说明待补充。
+	CorrectOptionID int64
+	// CorrectOptionIDs 字段说明待补充。
+	CorrectOptionIDs *[]int64
+	// Explanation 可选。当用户选择错误答案或在测验式民意调查中点击灯图标时显示的文本，0-200 个字符
+	Explanation string
+	// ExplanationParseMode 解释中解析实体的模式。有关更多详细信息，请参阅格式选项
+	ExplanationParseMode string
+	// ExplanationEntities 可选。解释中出现的特殊实体，例如用户名、URL、机器人命令等
+	ExplanationEntities []MessageEntity
+	// ExplanationMedia 可选。测验解释中添加了媒体
+	ExplanationMedia *InputPollMedia
+	// OpenPeriod 可选。创建后投票将处于活动状态的时间（以秒为单位）
+	OpenPeriod int
+	// CloseDate 可选。轮询将自动关闭的时间点（Unix时间戳）
+	CloseDate int
+	// IsClosed 是的，如果投票已结束
+	IsClosed bool
+	// Description 命令的描述； 1-256 个字符
+	Description *string
+	// DescriptionParseMode 解析轮询描述中的实体的模式。有关更多详细信息，请参阅格式选项
+	DescriptionParseMode *string
+	// DescriptionEntities 可选。描述中出现的特殊实体，例如用户名、URL、机器人命令等
+	DescriptionEntities *[]MessageEntity
+	// Media 要发送的文件。传递 file_id 以发送 Telegram 服务器上存在的文件（推荐），传递 Telegram 的 HTTP URL 以从互联网获取文件，或传递“attach://<file_attach_name>”以使用 <file_attach_name> 名称下的 multipart/form-data 上传新文件。有关发送文件的更多信息 »
+	Media *InputPollMedia
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast *bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅在复制到私人聊天时可用
+	MessageEffectID *string
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
 }
 
 func (config SendPollConfig) params() (Params, error) {
@@ -1073,8 +1228,12 @@ func (config SendPollConfig) params() (Params, error) {
 			return params, err
 		}
 	}
-	if err = params.AddInterface("media", config.Media); err != nil {
-		return params, err
+	if config.Media != nil {
+		if prepared := prepareInputMediaParam(config.Media.Value, 0); prepared != nil {
+			if err = params.AddInterface("media", prepared); err != nil {
+				return params, err
+			}
+		}
 	}
 	if config.AllowPaidBroadcast != nil {
 		params["allow_paid_broadcast"] = strconv.FormatBool(*config.AllowPaidBroadcast)
@@ -1093,9 +1252,18 @@ func (SendPollConfig) method() string {
 	return "sendPoll"
 }
 
+func (config SendPollConfig) files() []RequestFile {
+	if config.Media == nil {
+		return nil
+	}
+	return prepareInputMediaFile(config.Media.Value, 0)
+}
+
 // GameConfig 允许您发送游戏。
 type GameConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
+	// GameShortName 可选。返回的游戏简称，作为游戏的唯一标识符
 	GameShortName string
 }
 
@@ -1113,14 +1281,22 @@ func (config GameConfig) method() string {
 
 // SetGameScoreConfig 允许您在聊天中更新游戏得分。
 type SetGameScoreConfig struct {
-	UserID             int64
-	Score              int
-	Force              bool
+	// UserID 目标用户的唯一标识符
+	UserID int64
+	// Score 分数
+	Score int
+	// Force 如果允许高分减少，则通过 True。这在修复错误或禁止作弊者时非常有用
+	Force bool
+	// DisableEditMessage 如果不应自动编辑游戏消息以包含当前记分板，则传递 True
 	DisableEditMessage bool
-	ChatID             int64
-	ChannelUsername    string
-	MessageID          int
-	InlineMessageID    string
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
+	ChannelUsername string
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
+	// InlineMessageID 可选。发起查询的通过机器人以内联模式发送的消息的标识符
+	InlineMessageID string
 }
 
 func (config SetGameScoreConfig) params() (Params, error) {
@@ -1146,10 +1322,15 @@ func (config SetGameScoreConfig) method() string {
 
 // GetGameHighScoresConfig 允许您获取游戏的高分。
 type GetGameHighScoresConfig struct {
-	UserID          int64
-	ChatID          int64
+	// UserID 目标用户的唯一标识符
+	UserID int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	MessageID       int
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
+	// InlineMessageID 可选。发起查询的通过机器人以内联模式发送的消息的标识符
 	InlineMessageID string
 }
 
@@ -1174,6 +1355,7 @@ func (config GetGameHighScoresConfig) method() string {
 
 // ChatActionConfig 包含有关 SendChatAction 请求的信息。
 type ChatActionConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
 	Action string // 必填
 }
@@ -1192,10 +1374,15 @@ func (config ChatActionConfig) method() string {
 
 // EditMessageTextConfig 允许您修改消息中的文本。
 type EditMessageTextConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
-	Text                  string
-	ParseMode             string
-	Entities              []MessageEntity
+	// Text 任务文本
+	Text string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// Entities 可选。文本中出现的特殊实体
+	Entities []MessageEntity
+	// DisableWebPagePreview 字段说明待补充。
 	DisableWebPagePreview bool
 }
 
@@ -1219,9 +1406,13 @@ func (config EditMessageTextConfig) method() string {
 
 // EditMessageCaptionConfig 允许您修改消息的标题。
 type EditMessageCaptionConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
-	Caption         string
-	ParseMode       string
+	// Caption 可选。标题，实体解析后0-1024个字符
+	Caption string
+	// ParseMode 可选。解析音频字幕中的实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
 }
 
@@ -1244,8 +1435,10 @@ func (config EditMessageCaptionConfig) method() string {
 
 // EditMessageMediaConfig 允许您发出 editMessageMedia 请求。
 type EditMessageMediaConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
 
+	// Media 要发送的文件。传递 file_id 以发送 Telegram 服务器上存在的文件（推荐），传递 Telegram 的 HTTP URL 以从互联网获取文件，或传递“attach://<file_attach_name>”以使用 <file_attach_name> 名称下的 multipart/form-data 上传新文件。有关发送文件的更多信息 »
 	Media interface{}
 }
 
@@ -1271,6 +1464,7 @@ func (config EditMessageMediaConfig) files() []RequestFile {
 // EditMessageReplyMarkupConfig 允许您修改回复标记
 // 的一条消息。
 type EditMessageReplyMarkupConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
 }
 
@@ -1284,6 +1478,7 @@ func (config EditMessageReplyMarkupConfig) method() string {
 
 // StopPollConfig 允许您停止机器人发送的投票。
 type StopPollConfig struct {
+	// BaseEdit 嵌入基础配置。
 	BaseEdit
 }
 
@@ -1298,9 +1493,12 @@ func (StopPollConfig) method() string {
 // UserProfilePhotosConfig 包含有关
 // GetUserProfilePhotos 请求。
 type UserProfilePhotosConfig struct {
+	// UserID 目标用户的唯一标识符
 	UserID int64
+	// Offset 返回结果的偏移量，可以由机器人控制
 	Offset int
-	Limit  int
+	// Limit 退回礼品的最大数量； 1-100。默认为 100
+	Limit int
 }
 
 func (UserProfilePhotosConfig) method() string {
@@ -1319,6 +1517,7 @@ func (config UserProfilePhotosConfig) params() (Params, error) {
 
 // FileConfig 包含有关 Telegram 上托管的文件的信息。
 type FileConfig struct {
+	// FileID 该文件的标识符，可用于下载或重用该文件
 	FileID string
 }
 
@@ -1336,9 +1535,13 @@ func (config FileConfig) params() (Params, error) {
 
 // UpdateConfig 包含有关 GetUpdates 请求的信息。
 type UpdateConfig struct {
-	Offset         int64
-	Limit          int
-	Timeout        int
+	// Offset 返回结果的偏移量，可以由机器人控制
+	Offset int64
+	// Limit 退回礼品的最大数量； 1-100。默认为 100
+	Limit int
+	// Timeout 长轮询超时（以秒为单位）。默认为 0，即通常的短轮询。应为正值，短轮询应仅用于测试目的
+	Timeout int
+	// AllowedUpdates 可选。机器人订阅的更新类型列表。默认为除 chat_member、message_reaction 和 message_reaction_count 之外的所有更新类型
 	AllowedUpdates []string
 }
 
@@ -1359,13 +1562,20 @@ func (config UpdateConfig) params() (Params, error) {
 
 // WebhookConfig 包含有关 SetWebhook 请求的信息。
 type WebhookConfig struct {
-	URL                *url.URL
-	Certificate        RequestFileData
-	IPAddress          string
-	MaxConnections     int
-	AllowedUpdates     []string
+	// URL 可选。按下按钮时要打开的 HTTP 或 tg:// URL。如果隐私设置允许，链接 tg://user?id=<user_id> 可用于通过标识符提及用户，而无需使用用户名
+	URL *url.URL
+	// Certificate 上传您的公钥证书，以便检查正在使用的根证书。有关详细信息，请参阅我们的自签名指南
+	Certificate RequestFileData
+	// IPAddress 可选。当前使用的 webhook IP 地址
+	IPAddress string
+	// MaxConnections 可选。用于更新传送的 Webhook 允许的最大并发 HTTPS 连接数
+	MaxConnections int
+	// AllowedUpdates 可选。机器人订阅的更新类型列表。默认为除 chat_member、message_reaction 和 message_reaction_count 之外的所有更新类型
+	AllowedUpdates []string
+	// DropPendingUpdates 传递 True 以删除所有挂起的更新
 	DropPendingUpdates bool
-	SecretToken        string
+	// SecretToken 在每个 Webhook 请求中的标头“X-Telegram-Bot-Api-Secret-Token”中发送的秘密令牌，1-256 个字符。仅允许使用字符 A-Z、a-z、0-9、_ 和 -。该标头可用于确保请求来自您设置的 Webhook
+	SecretToken string
 }
 
 func (config WebhookConfig) method() string {
@@ -1401,6 +1611,7 @@ func (config WebhookConfig) files() []RequestFile {
 
 // DeleteWebhookConfig 是删除 Webhook 的帮助程序。
 type DeleteWebhookConfig struct {
+	// DropPendingUpdates 传递 True 以删除所有挂起的更新
 	DropPendingUpdates bool
 }
 
@@ -1418,13 +1629,20 @@ func (config DeleteWebhookConfig) params() (Params, error) {
 
 // InlineConfig 包含有关进行 InlineQuery 响应的信息。
 type InlineConfig struct {
-	InlineQueryID     string        `json:"inline_query_id"`
-	Results           []interface{} `json:"results"`
-	CacheTime         int           `json:"cache_time"`
-	IsPersonal        bool          `json:"is_personal"`
-	NextOffset        string        `json:"next_offset"`
-	SwitchPMText      string        `json:"switch_pm_text"`
-	SwitchPMParameter string        `json:"switch_pm_parameter"`
+	// InlineQueryID 已回答查询的唯一标识符
+	InlineQueryID string `json:"inline_query_id"`
+	// Results 内联查询的 JSON 序列化结果数组
+	Results []interface{} `json:"results"`
+	// CacheTime 回调查询结果可以在客户端缓存的最长时间（以秒为单位）。 Telegram 应用程序将从 3.14 版本开始支持缓存。默认为 0
+	CacheTime int `json:"cache_time"`
+	// IsPersonal 如果结果可以仅针对发送查询的用户缓存在服务器端，则传递 True。默认情况下，结果可能会返回给发送相同查询的任何用户
+	IsPersonal bool `json:"is_personal"`
+	// NextOffset 可选。下一个请求的偏移量。如果为空，则没有更多结果
+	NextOffset string `json:"next_offset"`
+	// SwitchPMText 字段说明待补充。
+	SwitchPMText string `json:"switch_pm_text"`
+	// SwitchPMParameter 字段说明待补充。
+	SwitchPMParameter string `json:"switch_pm_parameter"`
 }
 
 func (config InlineConfig) method() string {
@@ -1491,11 +1709,16 @@ func (config AnswerGuestQueryConfig) params() (Params, error) {
 
 // CallbackConfig 包含有关进行 CallbackQuery 响应的信息。
 type CallbackConfig struct {
+	// CallbackQueryID 要回答的查询的唯一标识符
 	CallbackQueryID string `json:"callback_query_id"`
-	Text            string `json:"text"`
-	ShowAlert       bool   `json:"show_alert"`
-	URL             string `json:"url"`
-	CacheTime       int    `json:"cache_time"`
+	// Text 任务文本
+	Text string `json:"text"`
+	// ShowAlert 如果为 True，客户端将显示警报，而不是聊天屏幕顶部的通知。默认为 False
+	ShowAlert bool `json:"show_alert"`
+	// URL 可选。按下按钮时要打开的 HTTP 或 tg:// URL。如果隐私设置允许，链接 tg://user?id=<user_id> 可用于通过标识符提及用户，而无需使用用户名
+	URL string `json:"url"`
+	// CacheTime 回调查询结果可以在客户端缓存的最长时间（以秒为单位）。 Telegram 应用程序将从 3.14 版本开始支持缓存。默认为 0
+	CacheTime int `json:"cache_time"`
 }
 
 func (config CallbackConfig) method() string {
@@ -1517,15 +1740,21 @@ func (config CallbackConfig) params() (Params, error) {
 // ChatMemberConfig 包含有关聊天中用户的信息以供使用
 // 具有管理功能，例如踢出或取消禁止用户。
 type ChatMemberConfig struct {
-	ChatID             int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// SuperGroupUsername 字段说明待补充。
 	SuperGroupUsername string
-	ChannelUsername    string
-	UserID             int64
+	// ChannelUsername 字段说明待补充。
+	ChannelUsername string
+	// UserID 目标用户的唯一标识符
+	UserID int64
 }
 
 // UnbanChatMemberConfig 允许您取消禁止用户。
 type UnbanChatMemberConfig struct {
+	// ChatMemberConfig 嵌入基础配置。
 	ChatMemberConfig
+	// OnlyIfBanned 如果用户未被禁止，则不执行任何操作
 	OnlyIfBanned bool
 }
 
@@ -1545,8 +1774,11 @@ func (config UnbanChatMemberConfig) params() (Params, error) {
 
 // BanChatMemberConfig 包含用于踢用户的额外字段。
 type BanChatMemberConfig struct {
+	// ChatMemberConfig 嵌入基础配置。
 	ChatMemberConfig
-	UntilDate      int64
+	// UntilDate 对该用户解除限制的日期； Unix 时间。如果为 0，则该用户将被永久禁止
+	UntilDate int64
+	// RevokeMessages 传递 True 可从正在删除的用户的聊天中删除所有消息。如果为 False，用户将能够看到组中在用户被删除之前发送的消息。对于超级群和频道始终为 True
 	RevokeMessages bool
 }
 
@@ -1572,9 +1804,13 @@ type KickChatMemberConfig = BanChatMemberConfig
 
 // RestrictChatMemberConfig 包含限制聊天成员的字段
 type RestrictChatMemberConfig struct {
+	// ChatMemberConfig 嵌入基础配置。
 	ChatMemberConfig
-	UntilDate                     int64
-	Permissions                   *ChatPermissions
+	// UntilDate 对该用户解除限制的日期； Unix 时间。如果为 0，则该用户将被永久禁止
+	UntilDate int64
+	// Permissions 可选。组和超级群的默认聊天成员权限
+	Permissions *ChatPermissions
+	// UseIndependentChatPermissions 如果单独设置聊天权限，则传递 True。否则，can_send_other_messages 和 can_add_web_page_previews 权限将隐含 can_send_messages、can_send_audios、can_send_documents、can_send_photos、can_send_videos、can_send_video_notes 和 can_send_voice_notes 权限； can_send_polls 权限将意味着 can_send_messages 权限
 	UseIndependentChatPermissions bool
 }
 
@@ -1597,23 +1833,41 @@ func (config RestrictChatMemberConfig) params() (Params, error) {
 
 // PromoteChatMemberConfig 包含用于提升聊天成员的字段
 type PromoteChatMemberConfig struct {
+	// ChatMemberConfig 嵌入基础配置。
 	ChatMemberConfig
-	IsAnonymous             bool
-	CanManageChat           bool
-	CanChangeInfo           bool
-	CanPostMessages         bool
-	CanEditMessages         bool
-	CanDeleteMessages       bool
-	CanManageVideoChats     bool
-	CanInviteUsers          bool
-	CanRestrictMembers      bool
-	CanPinMessages          bool
-	CanPromoteMembers       bool
-	CanManageTags           bool
-	CanPostStories          bool
-	CanEditStories          bool
-	CanDeleteStories        bool
-	CanManageTopics         bool
+	// IsAnonymous 当用户在聊天中的存在被隐藏
+	IsAnonymous bool
+	// CanManageChat 确实如此，如果管理员可以访问聊天事件日志、获取增强列表、查看隐藏的超级群和频道成员、报告垃圾邮件、忽略慢速模式以及将消息发送到聊天而无需支付 Telegram Stars。由任何其他管理员权限暗示
+	CanManageChat bool
+	// CanChangeInfo 当允许用户更改聊天标题、照片和其他设置
+	CanChangeInfo bool
+	// CanPostMessages 可选。确实如此，如果管理员可以在频道中发布消息、批准建议的帖子或访问频道统计数据；仅适用于频道
+	CanPostMessages bool
+	// CanEditMessages 可选。确实如此，如果管理员可以编辑其他用户的消息并且可以固定消息；仅适用于频道
+	CanEditMessages bool
+	// CanDeleteMessages 当管理员可以删除其他用户的消息
+	CanDeleteMessages bool
+	// CanManageVideoChats 确实如此，如果管理员可以管理视频聊天
+	CanManageVideoChats bool
+	// CanInviteUsers 当允许用户邀请新用户加入聊天
+	CanInviteUsers bool
+	// CanRestrictMembers 当管理员可以限制、禁止或取消禁止聊天成员，或者访问超级群统计信息
+	CanRestrictMembers bool
+	// CanPinMessages 可选。如果允许用户固定消息，则为 true；仅适用于团体和超团体
+	CanPinMessages bool
+	// CanPromoteMembers 当管理员可以添加具有其自身权限子集的新管理员或直接或间接降级他们已提升的管理员（由用户指定的管理员提升）
+	CanPromoteMembers bool
+	// CanManageTags 可选。确实，如果管理员可以编辑普通会员的标签；仅适用于团体和超团体。如果省略，则默认为 can_pin_messages 的值
+	CanManageTags bool
+	// CanPostStories 确实如此，如果管理员可以在聊天中发布故事
+	CanPostStories bool
+	// CanEditStories 确实如此，如果管理员可以编辑其他用户发布的故事、将故事发布到聊天页面、固定聊天故事以及访问聊天的故事存档
+	CanEditStories bool
+	// CanDeleteStories 当管理员可以删除其他用户发布的故事
+	CanDeleteStories bool
+	// CanManageTopics 可选。当允许用户创建、重命名、关闭和重新打开论坛主题；仅适用于超级群
+	CanManageTopics bool
+	// CanManageDirectMessages 可选。确实如此，如果管理员可以管理频道的直接消息并拒绝建议的帖子；仅适用于频道
 	CanManageDirectMessages bool
 }
 
@@ -1650,7 +1904,9 @@ func (config PromoteChatMemberConfig) params() (Params, error) {
 
 // SetChatAdministratorCustomTitle 设置由机器人为聊天提升/任命的管理员用户的自定义头衔。
 type SetChatAdministratorCustomTitle struct {
+	// ChatMemberConfig 嵌入基础配置。
 	ChatMemberConfig
+	// CustomTitle 可选。该用户的自定义标题
 	CustomTitle string
 }
 
@@ -1674,10 +1930,14 @@ func (config SetChatAdministratorCustomTitle) params() (Params, error) {
 // 超级组或频道中的管理员才能使其工作，并且必须具有
 // 适当的管理员权限。
 type BanChatSenderChatConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	SenderChatID    int64
-	UntilDate       int
+	// SenderChatID 目标发送者聊天的唯一标识符
+	SenderChatID int64
+	// UntilDate 对该用户解除限制的日期； Unix 时间。如果为 0，则该用户将被永久禁止
+	UntilDate int
 }
 
 func (config BanChatSenderChatConfig) method() string {
@@ -1698,9 +1958,12 @@ func (config BanChatSenderChatConfig) params() (Params, error) {
 // 超级组或频道。机器人必须是管理员才能运行，并且
 // 必须具有适当的管理员权限。
 type UnbanChatSenderChatConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	SenderChatID    int64
+	// SenderChatID 目标发送者聊天的唯一标识符
+	SenderChatID int64
 }
 
 func (config UnbanChatSenderChatConfig) method() string {
@@ -1718,7 +1981,9 @@ func (config UnbanChatSenderChatConfig) params() (Params, error) {
 
 // ChatConfig 包含有关获取聊天信息的信息。
 type ChatConfig struct {
-	ChatID             int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// SuperGroupUsername 字段说明待补充。
 	SuperGroupUsername string
 }
 
@@ -1732,6 +1997,7 @@ func (config ChatConfig) params() (Params, error) {
 
 // ChatInfoConfig 包含有关获取聊天信息的信息。
 type ChatInfoConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
 }
 
@@ -1741,6 +2007,7 @@ func (ChatInfoConfig) method() string {
 
 // ChatMemberCountConfig 包含有关获取聊天中的用户数量的信息。
 type ChatMemberCountConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
 }
 
@@ -1750,7 +2017,9 @@ func (ChatMemberCountConfig) method() string {
 
 // ChatAdministratorsConfig 包含有关获取聊天管理员的信息。
 type ChatAdministratorsConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
+	// ReturnBots 传递 True 以另外接收作为聊天管理员的所有机器人。默认情况下，除了当前机器人之外的机器人将被忽略
 	ReturnBots bool
 }
 
@@ -1771,8 +2040,11 @@ func (config ChatAdministratorsConfig) params() (Params, error) {
 // 团体中的成员。机器人必须是管理员并且有权
 // 限制成员。
 type SetChatPermissionsConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
-	Permissions                   *ChatPermissions
+	// Permissions 可选。组和超级群的默认聊天成员权限
+	Permissions *ChatPermissions
+	// UseIndependentChatPermissions 如果单独设置聊天权限，则传递 True。否则，can_send_other_messages 和 can_add_web_page_previews 权限将隐含 can_send_messages、can_send_audios、can_send_documents、can_send_photos、can_send_videos、can_send_video_notes 和 can_send_voice_notes 权限； can_send_polls 权限将意味着 can_send_messages 权限
 	UseIndependentChatPermissions bool
 }
 
@@ -1794,6 +2066,7 @@ func (config SetChatPermissionsConfig) params() (Params, error) {
 //
 // 请注意，生成新链接将撤销所有先前的链接。
 type ChatInviteLinkConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
 }
 
@@ -1814,10 +2087,15 @@ func (config ChatInviteLinkConfig) params() (Params, error) {
 // 必须具有适当的管理权限。可以使用以下命令撤销该链接
 // 撤销ChatInviteLinkConfig。
 type CreateChatInviteLinkConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
-	Name               string
-	ExpireDate         int
-	MemberLimit        int
+	// Name 机器人的名字
+	Name string
+	// ExpireDate 可选。链接即将过期或已经过期的时间点（Unix 时间戳）
+	ExpireDate int
+	// MemberLimit 可选。通过此邀请链接加入聊天后可以同时成为聊天成员的最大用户数； 1-99999
+	MemberLimit int
+	// CreatesJoinRequest 确实如此，如果通过链接加入聊天的用户需要得到聊天管理员的批准
 	CreatesJoinRequest bool
 }
 
@@ -1841,11 +2119,17 @@ func (config CreateChatInviteLinkConfig) params() (Params, error) {
 // 由机器人。机器人必须是聊天中的管理员才能正常工作，并且
 // 必须具有适当的管理权限。
 type EditChatInviteLinkConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
-	InviteLink         string
-	Name               string
-	ExpireDate         int
-	MemberLimit        int
+	// InviteLink 可选。主要邀请链接，用于群组、超级群组和频道聊天
+	InviteLink string
+	// Name 机器人的名字
+	Name string
+	// ExpireDate 可选。链接即将过期或已经过期的时间点（Unix 时间戳）
+	ExpireDate int
+	// MemberLimit 可选。通过此邀请链接加入聊天后可以同时成为聊天成员的最大用户数； 1-99999
+	MemberLimit int
+	// CreatesJoinRequest 确实如此，如果通过链接加入聊天的用户需要得到聊天管理员的批准
 	CreatesJoinRequest bool
 }
 
@@ -1871,7 +2155,9 @@ func (config EditChatInviteLinkConfig) params() (Params, error) {
 // 机器人必须是聊天中的管理员才能使其工作，并且必须具有
 // 适当的管理权限。
 type RevokeChatInviteLinkConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
+	// InviteLink 可选。主要邀请链接，用于群组、超级群组和频道聊天
 	InviteLink string
 }
 
@@ -1890,7 +2176,9 @@ func (config RevokeChatInviteLinkConfig) params() (Params, error) {
 
 // ApproveChatJoinRequestConfig 允许您批准聊天加入请求。
 type ApproveChatJoinRequestConfig struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
+	// UserID 目标用户的唯一标识符
 	UserID int64
 }
 
@@ -1909,7 +2197,9 @@ func (config ApproveChatJoinRequestConfig) params() (Params, error) {
 
 // DeclineChatJoinRequest 允许您拒绝聊天加入请求。
 type DeclineChatJoinRequest struct {
+	// ChatConfig 嵌入基础配置。
 	ChatConfig
+	// UserID 目标用户的唯一标识符
 	UserID int64
 }
 
@@ -1928,7 +2218,9 @@ func (config DeclineChatJoinRequest) params() (Params, error) {
 
 // LeaveChatConfig 允许您离开聊天。
 type LeaveChatConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 }
 
@@ -1946,9 +2238,12 @@ func (config LeaveChatConfig) params() (Params, error) {
 
 // ChatConfigWithUser 包含有关聊天和用户的信息。
 type ChatConfigWithUser struct {
-	ChatID             int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// SuperGroupUsername 字段说明待补充。
 	SuperGroupUsername string
-	UserID             int64
+	// UserID 目标用户的唯一标识符
+	UserID int64
 }
 
 func (config ChatConfigWithUser) params() (Params, error) {
@@ -1962,6 +2257,7 @@ func (config ChatConfigWithUser) params() (Params, error) {
 
 // GetChatMemberConfig 是有关获取聊天中特定成员的信息。
 type GetChatMemberConfig struct {
+	// ChatConfigWithUser 嵌入基础配置。
 	ChatConfigWithUser
 }
 
@@ -1971,28 +2267,44 @@ func (GetChatMemberConfig) method() string {
 
 // InvoiceConfig 包含 sendInvoice 请求的信息。
 type InvoiceConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
-	Title                     string         // 必填
-	Description               string         // 必填
-	Payload                   string         // 必填
-	ProviderToken             string         // 必填
-	Currency                  string         // 必填
-	Prices                    []LabeledPrice // 必填
-	MaxTipAmount              int
-	SuggestedTipAmounts       []int
-	StartParameter            string
-	ProviderData              string
-	PhotoURL                  string
-	PhotoSize                 int
-	PhotoWidth                int
-	PhotoHeight               int
-	NeedName                  bool
-	NeedPhoneNumber           bool
-	NeedEmail                 bool
-	NeedShippingAddress       bool
+	Title         string         // 必填
+	Description   string         // 必填
+	Payload       string         // 必填
+	ProviderToken string         // 必填
+	Currency      string         // 必填
+	Prices        []LabeledPrice // 必填
+	// MaxTipAmount 可选。以货币最小单位（整数，非浮点/双精度）表示的小费的最大接受金额。例如，对于 1.45 美元的最大小费，请通过 max_tip_amount = 145。请参阅currency.json 中的 exp 参数，它显示每种货币小数点后的位数（大多数货币为 2）。默认为 0。不支持 Telegram Stars 中的付款
+	MaxTipAmount int
+	// SuggestedTipAmounts 可选。一个 JSON 序列化的数组，其中包含以货币最小单位表示的建议小费金额（整数，而不是浮点/双精度）。最多可以指定 4 个建议小费金额。建议的小费金额必须为正数，按严格递增的顺序传递，并且不得超过 max_tip_amount
+	SuggestedTipAmounts []int
+	// StartParameter 可选。当用户按下按钮时发送到机器人的 /start 消息的深层链接参数。 1-64 个字符，仅允许使用 A-Z、a-z、0-9、_ 和 -。示例：发送 YouTube 视频的内​​联机器人可以要求用户将机器人连接到其 YouTube 帐户，以相应地调整搜索结果。为此，它会在结果上方甚至在显示任何结果之前显示“连接您的 YouTube 帐户”按钮。用户按下按钮，切换到与机器人的私人聊天，并在此过程中传递一个启动参数，指示机器人返回 OAuth 链接。完成后，机器人可以提供 switch_inline 按钮，以便用户可以轻松返回到他们想要使用机器人内联功能的聊天
+	StartParameter string
+	// ProviderData 可选。发票数据的 JSON 序列化对象，将与支付提供商共享。支付提供商应提供必填字段的详细说明
+	ProviderData string
+	// PhotoURL 照片的有效 URL。照片必须为 JPEG 格式。照片大小不得超过 5MB
+	PhotoURL string
+	// PhotoSize 可选。照片大小（以字节为单位）
+	PhotoSize int
+	// PhotoWidth 可选。照片的宽度
+	PhotoWidth int
+	// PhotoHeight 可选。照片高度
+	PhotoHeight int
+	// NeedName 可选。如果您需要用户的全名才能完成订单，请传递 True。 Telegram Stars 中的付款被忽略
+	NeedName bool
+	// NeedPhoneNumber 可选。如果您需要用户的电话号码才能完成订单，请传递 True。 Telegram Stars 中的付款被忽略
+	NeedPhoneNumber bool
+	// NeedEmail 可选。如果您需要用户的电子邮件地址才能完成订单，请传递 True。 Telegram Stars 中的付款被忽略
+	NeedEmail bool
+	// NeedShippingAddress 可选。如果您需要用户的送货地址才能完成订单，请传递 True。 Telegram Stars 中的付款被忽略
+	NeedShippingAddress bool
+	// SendPhoneNumberToProvider 可选。如果应将用户的电话号码发送给提供商，则传递 True。 Telegram Stars 中的付款被忽略
 	SendPhoneNumberToProvider bool
-	SendEmailToProvider       bool
-	IsFlexible                bool
+	// SendEmailToProvider 可选。如果应将用户的电子邮件地址发送给提供商，则传递 True。 Telegram Stars 中的付款被忽略
+	SendEmailToProvider bool
+	// IsFlexible 可选。如果最终价格取决于运输方式，则为 True。 Telegram Stars 中的付款被忽略
+	IsFlexible bool
 }
 
 func (config InvoiceConfig) params() (Params, error) {
@@ -2037,8 +2349,10 @@ func (config InvoiceConfig) method() string {
 type ShippingConfig struct {
 	ShippingQueryID string // 必填
 	OK              bool   // 必填
+	// ShippingOptions 如果 ok 为 True，则为必需。可用运输选项的 JSON 序列化数组
 	ShippingOptions []ShippingOption
-	ErrorMessage    string
+	// ErrorMessage 如果 ok 为 False，则为必需。采用人类可读形式的错误消息，解释了无法继续结账的原因（例如，“抱歉，在您忙着填写付款详细信息时，有人刚刚购买了我们最后一件令人惊叹的黑色 T 恤。请选择其他颜色或服装！”）。 Telegram 将向用户显示此消息
+	ErrorMessage string
 }
 
 func (config ShippingConfig) method() string {
@@ -2060,7 +2374,8 @@ func (config ShippingConfig) params() (Params, error) {
 type PreCheckoutConfig struct {
 	PreCheckoutQueryID string // 必填
 	OK                 bool   // 必填
-	ErrorMessage       string
+	// ErrorMessage 如果 ok 为 False，则为必需。采用人类可读形式的错误消息，解释了无法继续结账的原因（例如，“抱歉，在您忙着填写付款详细信息时，有人刚刚购买了我们最后一件令人惊叹的黑色 T 恤。请选择其他颜色或服装！”）。 Telegram 将向用户显示此消息
+	ErrorMessage string
 }
 
 func (config PreCheckoutConfig) method() string {
@@ -2079,9 +2394,12 @@ func (config PreCheckoutConfig) params() (Params, error) {
 
 // DeleteMessageConfig 包含要删除的聊天消息的信息。
 type DeleteMessageConfig struct {
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	ChatID          int64
-	MessageID       int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int64
 }
 
 func (config DeleteMessageConfig) method() string {
@@ -2099,9 +2417,13 @@ func (config DeleteMessageConfig) params() (Params, error) {
 
 // PinChatMessageConfig 包含聊天中要固定的消息的信息。
 type PinChatMessageConfig struct {
-	ChatID              int64
-	ChannelUsername     string
-	MessageID           int
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
+	ChannelUsername string
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
+	// DisableNotification 默默地发送消息。用户将收到无声音的通知
 	DisableNotification bool
 }
 
@@ -2123,9 +2445,12 @@ func (config PinChatMessageConfig) params() (Params, error) {
 //
 // 如果未指定 MessageID，它将取消固定最近的 pin。
 type UnpinChatMessageConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
-	MessageID       int
+	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
+	MessageID int
 }
 
 func (config UnpinChatMessageConfig) method() string {
@@ -2144,7 +2469,9 @@ func (config UnpinChatMessageConfig) params() (Params, error) {
 // UnpinAllChatMessagesConfig 包含要取消固定的所有消息的信息
 // 聊天。
 type UnpinAllChatMessagesConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 }
 
@@ -2162,6 +2489,7 @@ func (config UnpinAllChatMessagesConfig) params() (Params, error) {
 
 // SetChatPhotoConfig 允许您设置群组、超级群组或频道的照片。
 type SetChatPhotoConfig struct {
+	// BaseFile 嵌入基础配置。
 	BaseFile
 }
 
@@ -2178,7 +2506,9 @@ func (config SetChatPhotoConfig) files() []RequestFile {
 
 // DeleteChatPhotoConfig 允许您删除群组、超级群组或频道的照片。
 type DeleteChatPhotoConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 }
 
@@ -2196,9 +2526,12 @@ func (config DeleteChatPhotoConfig) params() (Params, error) {
 
 // SetChatTitleConfig 允许您设置私人聊天以外的内容的标题。
 type SetChatTitleConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 
+	// Title 可选。由发送者或音频标签定义的音频标题
 	Title string
 }
 
@@ -2217,9 +2550,12 @@ func (config SetChatTitleConfig) params() (Params, error) {
 
 // SetChatDescriptionConfig 允许您设置超级组或频道的描述。
 type SetChatDescriptionConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 
+	// Description 命令的描述； 1-256 个字符
 	Description string
 }
 
@@ -2238,6 +2574,7 @@ func (config SetChatDescriptionConfig) params() (Params, error) {
 
 // GetStickerSetConfig 允许您获取一组贴纸。
 type GetStickerSetConfig struct {
+	// Name 机器人的名字
 	Name string
 }
 
@@ -2255,8 +2592,11 @@ func (config GetStickerSetConfig) params() (Params, error) {
 
 // UploadStickerConfig 允许您上传贴纸以供稍后在集合中使用。
 type UploadStickerConfig struct {
-	UserID        int64
-	Sticker       RequestFileData
+	// UserID 目标用户的唯一标识符
+	UserID int64
+	// Sticker 可选。业务介绍贴纸
+	Sticker RequestFileData
+	// StickerFormat 贴纸格式，必须是“静态”、“动画”、“视频”之一；对应 JSON 协议字面量依次为 `static`、`animated`、`video`
 	StickerFormat string
 }
 
@@ -2296,11 +2636,17 @@ func (config UploadStickerConfig) files() []RequestFile {
 
 // NewStickerSetConfig 允许创建新的贴纸集。
 type NewStickerSetConfig struct {
-	UserID          int64
-	Name            string
-	Title           string
-	Stickers        []InputSticker
-	StickerType     string
+	// UserID 目标用户的唯一标识符
+	UserID int64
+	// Name 机器人的名字
+	Name string
+	// Title 可选。由发送者或音频标签定义的音频标题
+	Title string
+	// Stickers 所有套装贴纸列表
+	Stickers []InputSticker
+	// StickerType 集合中贴纸的类型，目前为“常规”、“面具”、“自定义表情符号”之一；对应 JSON 协议字面量依次为 `regular`、`mask`、`custom_emoji`
+	StickerType string
+	// NeedsRepainting 可选。确实如此，如果必须将贴纸重新绘制为消息中的文本颜色、表情符号状态下的 Telegram Premium 徽章的颜色、聊天照片上的白色或其他地方的其他适当的颜色
 	NeedsRepainting bool
 }
 
@@ -2342,8 +2688,11 @@ func (config NewStickerSetConfig) files() []RequestFile {
 
 // AddStickerConfig 允许您将贴纸添加到集合中。
 type AddStickerConfig struct {
-	UserID  int64
-	Name    string
+	// UserID 目标用户的唯一标识符
+	UserID int64
+	// Name 机器人的名字
+	Name string
+	// Sticker 可选。业务介绍贴纸
 	Sticker InputSticker
 }
 
@@ -2382,7 +2731,9 @@ func prepareInputStickerForUpload(sticker InputSticker, attachName string) (Inpu
 
 // SetStickerPositionConfig 允许您更改集合中贴纸的位置。
 type SetStickerPositionConfig struct {
-	Sticker  string
+	// Sticker 可选。业务介绍贴纸
+	Sticker string
+	// Position 在比赛高分表中的位置
 	Position int
 }
 
@@ -2401,6 +2752,7 @@ func (config SetStickerPositionConfig) params() (Params, error) {
 
 // DeleteStickerConfig 允许您从集合中删除贴纸。
 type DeleteStickerConfig struct {
+	// Sticker 可选。业务介绍贴纸
 	Sticker string
 }
 
@@ -2420,9 +2772,13 @@ func (config DeleteStickerConfig) params() (Params, error) {
 //
 // Deprecated: use SetStickerSetThumbnailConfig instead.
 type SetStickerSetThumbConfig struct {
-	Name   string
+	// Name 机器人的名字
+	Name string
+	// UserID 目标用户的唯一标识符
 	UserID int64
-	Thumb  RequestFileData
+	// Thumb 字段说明待补充。
+	Thumb RequestFileData
+	// Format 添加的贴纸的格式必须是“静态”（对于 .WEBP 或 .PNG 图像）、“动画”（对于 .TGS 动画）、“视频”（对于 .WEBM 视频）之一；对应 JSON 协议字面量依次为 `static`、`animated`、`video`
 	Format string
 }
 
@@ -2454,9 +2810,12 @@ func (config SetStickerSetThumbConfig) files() []RequestFile {
 
 // SetChatStickerSetConfig 允许您为超级组设置贴纸集。
 type SetChatStickerSetConfig struct {
-	ChatID             int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// SuperGroupUsername 字段说明待补充。
 	SuperGroupUsername string
 
+	// StickerSetName 可选。对于超级群组，群组贴纸集的名称
 	StickerSetName string
 }
 
@@ -2475,7 +2834,9 @@ func (config SetChatStickerSetConfig) params() (Params, error) {
 
 // DeleteChatStickerSetConfig 允许您删除超级组的贴纸集。
 type DeleteChatStickerSetConfig struct {
-	ChatID             int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// SuperGroupUsername 字段说明待补充。
 	SuperGroupUsername string
 }
 
@@ -2495,12 +2856,12 @@ func (config DeleteChatStickerSetConfig) params() (Params, error) {
 //
 // 媒体由 InputMedia 项（InputMediaPhoto、InputMediaVideo）组成。
 type MediaGroupConfig struct {
-	ChatID          int64
-	ChannelUsername string
+	ChatID          int64  // 必填。目标聊天或频道的 ID。
+	ChannelUsername string // 可选。目标频道用户名，与 ChatID 二选一。
 
-	Media               []interface{}
-	DisableNotification bool
-	ReplyToMessageID    int
+	Media               []interface{} // 必填。要发送的媒体数组，元素为 InputMediaPhoto、InputMediaVideo 等。
+	DisableNotification bool          // 可选。为 true 时静默发送消息。
+	ReplyToMessageID    int64         // 可选。要回复的消息 ID。
 }
 
 func (config MediaGroupConfig) method() string {
@@ -2512,7 +2873,7 @@ func (config MediaGroupConfig) params() (Params, error) {
 
 	params.AddFirstValid("chat_id", config.ChatID, config.ChannelUsername)
 	params.AddBool("disable_notification", config.DisableNotification)
-	params.AddNonZero("reply_to_message_id", config.ReplyToMessageID)
+	params.AddNonZero64("reply_to_message_id", config.ReplyToMessageID)
 
 	err := params.AddInterface("media", prepareInputMediaForParams(config.Media))
 
@@ -2525,6 +2886,7 @@ func (config MediaGroupConfig) files() []RequestFile {
 
 // DiceConfig 包含有关 sendDice 请求的信息。
 type DiceConfig struct {
+	// BaseChat 嵌入基础配置。
 	BaseChat
 	// Emoji 掷骰子动画所基于的表情符号。目前必须是 🎲、🎯、🏀、⚽、🎳 或 🎰 之一。🎲、🎯 和 🎳 可以取 1-6，🏀 和 ⚽ 可以取 1-5，🎰 可以取
 	// 1-64。默认值为 “🎲”
@@ -2548,7 +2910,9 @@ func (config DiceConfig) params() (Params, error) {
 
 // GetMyCommandsConfig 获取当前注册命令的列表。
 type GetMyCommandsConfig struct {
-	Scope        *BotCommandScope
+	// Scope JSON 序列化对象，描述命令相关的用户范围。默认为 BotCommandScopeDefault
+	Scope *BotCommandScope
+	// LanguageCode 可选。用户语言的 IETF 语言标签
 	LanguageCode string
 }
 
@@ -2567,8 +2931,11 @@ func (config GetMyCommandsConfig) params() (Params, error) {
 
 // SetMyCommandsConfig 设置机器人可以理解的命令列表。
 type SetMyCommandsConfig struct {
-	Commands     []BotCommand
-	Scope        *BotCommandScope
+	// Commands 要设置为机器人命令列表的机器人命令的 JSON 序列化列表。最多可以指定 100 个命令
+	Commands []BotCommand
+	// Scope JSON 序列化对象，描述命令相关的用户范围。默认为 BotCommandScopeDefault
+	Scope *BotCommandScope
+	// LanguageCode 可选。用户语言的 IETF 语言标签
 	LanguageCode string
 }
 
@@ -2589,7 +2956,9 @@ func (config SetMyCommandsConfig) params() (Params, error) {
 }
 
 type DeleteMyCommandsConfig struct {
-	Scope        *BotCommandScope
+	// Scope JSON 序列化对象，描述命令相关的用户范围。默认为 BotCommandScopeDefault
+	Scope *BotCommandScope
+	// LanguageCode 可选。用户语言的 IETF 语言标签
 	LanguageCode string
 }
 
@@ -2609,9 +2978,12 @@ func (config DeleteMyCommandsConfig) params() (Params, error) {
 // SetChatMenuButtonConfig 更改私人聊天中机器人的菜单按钮，
 // 或默认菜单按钮。
 type SetChatMenuButtonConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 
+	// MenuButton 机器人新菜单按钮的 JSON 序列化对象。默认为菜单按钮默认
 	MenuButton *MenuButton
 }
 
@@ -2631,7 +3003,9 @@ func (config SetChatMenuButtonConfig) params() (Params, error) {
 }
 
 type GetChatMenuButtonConfig struct {
-	ChatID          int64
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username。不支持频道私信聊天和频道聊天
+	ChatID int64
+	// ChannelUsername 字段说明待补充。
 	ChannelUsername string
 }
 
@@ -2648,7 +3022,9 @@ func (config GetChatMenuButtonConfig) params() (Params, error) {
 }
 
 type SetMyDefaultAdministratorRightsConfig struct {
-	Rights      ChatAdministratorRights
+	// Rights 可选。商业机器人的权利
+	Rights ChatAdministratorRights
+	// ForChannels 传递 True 以获得频道中机器人的默认管理员权限。否则，将返回机器人对组和超级群的默认管理员权限
 	ForChannels bool
 }
 
@@ -2666,6 +3042,7 @@ func (config SetMyDefaultAdministratorRightsConfig) params() (Params, error) {
 }
 
 type GetMyDefaultAdministratorRightsConfig struct {
+	// ForChannels 传递 True 以获得频道中机器人的默认管理员权限。否则，将返回机器人对组和超级群的默认管理员权限
 	ForChannels bool
 }
 

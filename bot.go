@@ -21,12 +21,17 @@ type HTTPClient interface {
 
 // BotAPI 允许您与 Telegram Bot API 进行交互。
 type BotAPI struct {
-	Token            string `json:"token"`
-	Debug            bool   `json:"debug"`
-	Buffer           int    `json:"buffer"`
-	IgnoreChannelCMD bool   `json:"ignoreChannelCMD"` //忽略来自频道的指令
+	// 机器人令牌，由 BotFather 提供。
+	Token string `json:"token"`
+	// 为 true 时打印请求日志。
+	Debug bool `json:"debug"`
+	// 更新通道的缓冲大小。
+	Buffer           int  `json:"buffer"`
+	IgnoreChannelCMD bool `json:"ignoreChannelCMD"` //忽略来自频道的指令
 
-	Self            User       `json:"-"`
+	// 调用 getMe 后缓存的机器人信息。
+	Self User `json:"-"`
+	// 用于请求 Telegram API 的 HTTP 客户端。
 	Client          HTTPClient `json:"-"`
 	shutdownChannel chan interface{}
 
@@ -68,7 +73,7 @@ func NewBotAPIWithClient(token, apiEndpoint string, client HTTPClient) (*BotAPI,
 	}
 
 	bot.Self = self
-	b = bot
+	setDefaultBot(bot)
 	return bot, nil
 }
 

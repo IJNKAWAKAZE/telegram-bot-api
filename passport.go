@@ -2,10 +2,14 @@ package tgbotapi
 
 // PassportRequestInfoConfig 允许您请求护照信息
 type PassportRequestInfoConfig struct {
-	BotID     int            `json:"bot_id"`
-	Scope     *PassportScope `json:"scope"`
-	Nonce     string         `json:"nonce"`
-	PublicKey string         `json:"public_key"`
+	// BotID 字段说明待补充。
+	BotID int `json:"bot_id"`
+	// Scope JSON 序列化对象，描述命令相关的用户范围。默认为 BotCommandScopeDefault
+	Scope *PassportScope `json:"scope"`
+	// Nonce 字段说明待补充。
+	Nonce string `json:"nonce"`
+	// PublicKey 字段说明待补充。
+	PublicKey string `json:"public_key"`
 }
 
 // PassportScopeElement 支持使用一个或多个元素之一。
@@ -15,7 +19,9 @@ type PassportScopeElement interface {
 
 // PassportScope 是请求的数据范围。
 type PassportScope struct {
-	V    int                    `json:"v"`
+	// V 字段说明待补充。
+	V int `json:"v"`
+	// Data 可选。与回调按钮关联的数据。请注意，发起查询的消息不能包含带有此数据的回调按钮
 	Data []PassportScopeElement `json:"data"`
 }
 
@@ -31,10 +37,13 @@ func (eo *PassportScopeElementOneOfSeveral) ScopeType() string {
 
 // PassportScopeElementOne 要求提供指定的元素。
 type PassportScopeElementOne struct {
-	Type        string `json:"type"` // “personal_details”、“passport”、“driver_license”、“identity_card”、“internal_passport”、“address”、“utility_bill”、“bank_statement”、“rental_agreement”、“passport_registration”、“temporary_registration”、“phone_number”、“email” 之一
-	Selfie      bool   `json:"selfie"`
-	Translation bool   `json:"translation"`
-	NativeNames bool   `json:"native_name"`
+	Type string `json:"type"` // “personal_details”、“passport”、“driver_license”、“identity_card”、“internal_passport”、“address”、“utility_bill”、“bank_statement”、“rental_agreement”、“passport_registration”、“temporary_registration”、“phone_number”、“email” 之一
+	// Selfie 可选。由用户提供的带有用户持有文档的自拍照的加密文件；如果需要“护照”、“驾驶执照”、“身份证”和“内部护照”，则可用。该文件可以使用随附的 EncryptedCredentials 进行解密和验证；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`
+	Selfie bool `json:"selfie"`
+	// Translation 可选。包含用户提供的文档翻译版本的加密文件数组；如果需要“护照”、“驾驶执照”、“身份卡”、“内部通行证”、“公用事业账单”、“银行结单”、“租赁协议”、“护照注册”和“临时注册”类型，则可用。可以使用随附的 EncryptedCredentials 来解密和验证文件；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`、`utility_bill`、`bank_statement`、`rental_agreement`、`passport_registration`、`temporary_registration`
+	Translation bool `json:"translation"`
+	// NativeNames 字段说明待补充。
+	NativeNames bool `json:"native_name"`
 }
 
 // ScopeType 是范围类型。
@@ -58,6 +67,7 @@ type (
 		// FileID 该文件的标识符，可用于下载或重用该文件
 		FileID string `json:"file_id"`
 
+		// FileUniqueID 该文件的唯一标识符，对于不同的机器人来说，随着时间的推移应该是相同的。不能用于下载或重复使用该文件
 		FileUniqueID string `json:"file_unique_id"`
 
 		// FileSize 文件大小（以字节为单位）
@@ -217,6 +227,7 @@ type (
 
 	// Credentials 包含加密数据。
 	Credentials struct {
+		// Data 可选。与回调按钮关联的数据。请注意，发起查询的消息不能包含带有此数据的回调按钮
 		Data SecureData `json:"secure_data"`
 		// Nonce 与请求中给出的随机数相同
 		Nonce string `json:"nonce"`
@@ -239,12 +250,18 @@ type (
 
 	// SecureValue 包含 SecureData 项的加密值。
 	SecureValue struct {
-		Data        *DataCredentials   `json:"data"`
-		FrontSide   *FileCredentials   `json:"front_side"`
-		ReverseSide *FileCredentials   `json:"reverse_side"`
-		Selfie      *FileCredentials   `json:"selfie"`
+		// Data 可选。与回调按钮关联的数据。请注意，发起查询的消息不能包含带有此数据的回调按钮
+		Data *DataCredentials `json:"data"`
+		// FrontSide 可选。带有文档正面的加密文件，由用户提供；仅适用于“passport”、“driver_license”、“identity_card”和“internal_passport”。该文件可以使用随附的 EncryptedCredentials 进行解密和验证
+		FrontSide *FileCredentials `json:"front_side"`
+		// ReverseSide 可选。文档反面的加密文件，由用户提供；仅适用于“driver_license”和“identity_card”。该文件可以使用随附的 EncryptedCredentials 进行解密和验证
+		ReverseSide *FileCredentials `json:"reverse_side"`
+		// Selfie 可选。由用户提供的带有用户持有文档的自拍照的加密文件；如果需要“护照”、“驾驶执照”、“身份证”和“内部护照”，则可用。该文件可以使用随附的 EncryptedCredentials 进行解密和验证；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`
+		Selfie *FileCredentials `json:"selfie"`
+		// Translation 可选。包含用户提供的文档翻译版本的加密文件数组；如果需要“护照”、“驾驶执照”、“身份卡”、“内部通行证”、“公用事业账单”、“银行结单”、“租赁协议”、“护照注册”和“临时注册”类型，则可用。可以使用随附的 EncryptedCredentials 来解密和验证文件；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`、`utility_bill`、`bank_statement`、`rental_agreement`、`passport_registration`、`temporary_registration`
 		Translation []*FileCredentials `json:"translation"`
-		Files       []*FileCredentials `json:"files"`
+		// Files 可选。包含用户提供的文档的加密文件数组；仅适用于“utility_bill”、“bank_statement”、“rental_agreement”、“passport_registration”和“temporary_registration”类型。可以使用随附的 EncryptedCredentials 来解密和验证文件
+		Files []*FileCredentials `json:"files"`
 	}
 
 	// DataCredentials 包含解密数据所需的信息。
@@ -265,21 +282,33 @@ type (
 
 	// PersonalDetails 个人详细信息；参见 https://core.telegram.org/passport#personaldetails
 	PersonalDetails struct {
-		FirstName            string `json:"first_name"`
-		LastName             string `json:"last_name"`
-		MiddleName           string `json:"middle_name"`
-		BirthDate            string `json:"birth_date"`
-		Gender               string `json:"gender"`
-		CountryCode          string `json:"country_code"`
+		// FirstName 可选。私人聊天中对方的名字
+		FirstName string `json:"first_name"`
+		// LastName 可选。私人聊天中对方的姓氏
+		LastName string `json:"last_name"`
+		// MiddleName 字段说明待补充。
+		MiddleName string `json:"middle_name"`
+		// BirthDate 字段说明待补充。
+		BirthDate string `json:"birth_date"`
+		// Gender 字段说明待补充。
+		Gender string `json:"gender"`
+		// CountryCode 位置所在国家/地区的两个字母的 ISO 3166-1 alpha-2 国家/地区代码
+		CountryCode string `json:"country_code"`
+		// ResidenceCountryCode 字段说明待补充。
 		ResidenceCountryCode string `json:"residence_country_code"`
-		FirstNameNative      string `json:"first_name_native"`
-		LastNameNative       string `json:"last_name_native"`
-		MiddleNameNative     string `json:"middle_name_native"`
+		// FirstNameNative 字段说明待补充。
+		FirstNameNative string `json:"first_name_native"`
+		// LastNameNative 字段说明待补充。
+		LastNameNative string `json:"last_name_native"`
+		// MiddleNameNative 字段说明待补充。
+		MiddleNameNative string `json:"middle_name_native"`
 	}
 
 	// IDDocumentData 参见 https://core.telegram.org/passport#iddocumentdata
 	IDDocumentData struct {
+		// DocumentNumber 字段说明待补充。
 		DocumentNumber string `json:"document_no"`
-		ExpiryDate     string `json:"expiry_date"`
+		// ExpiryDate 字段说明待补充。
+		ExpiryDate string `json:"expiry_date"`
 	}
 )
