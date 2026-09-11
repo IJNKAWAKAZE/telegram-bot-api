@@ -737,7 +737,7 @@ func convertAdminRightToInt(chatMember ChatMember) uint16 {
 }
 
 // RestrictChatMember 修改用户权限
-func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType string) (*APIResponse, error) {
+func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType string) (bool, error) {
 	var permissions *ChatPermissions
 
 	switch permissionType {
@@ -758,7 +758,7 @@ func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType strin
 			CanEditTag:            true,
 		}
 	default:
-		return nil, fmt.Errorf("tgbotapi: unknown permission type %q", permissionType)
+		return false, fmt.Errorf("tgbotapi: unknown permission type %q", permissionType)
 	}
 
 	restrictChatMemberConfig := RestrictChatMemberConfig{
@@ -768,11 +768,11 @@ func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType strin
 			UserID: userId,
 		},
 	}
-	return bot.Request(restrictChatMemberConfig)
+	return bot.requestBool(restrictChatMemberConfig)
 }
 
 // BanChatMember 封禁用户
-func (bot *BotAPI) BanChatMember(chatId, userId int64) (*APIResponse, error) {
+func (bot *BotAPI) BanChatMember(chatId, userId int64) (bool, error) {
 	banChatMemberConfig := BanChatMemberConfig{
 		ChatMemberConfig: ChatMemberConfig{
 			ChatID: chatId,
@@ -780,11 +780,11 @@ func (bot *BotAPI) BanChatMember(chatId, userId int64) (*APIResponse, error) {
 		},
 		RevokeMessages: true,
 	}
-	return bot.Request(banChatMemberConfig)
+	return bot.requestBool(banChatMemberConfig)
 }
 
 // UnbanChatMember 解封用户
-func (bot *BotAPI) UnbanChatMember(chatId, userId int64) (*APIResponse, error) {
+func (bot *BotAPI) UnbanChatMember(chatId, userId int64) (bool, error) {
 	unbanChatMemberConfig := UnbanChatMemberConfig{
 		ChatMemberConfig: ChatMemberConfig{
 			ChatID: chatId,
@@ -792,27 +792,27 @@ func (bot *BotAPI) UnbanChatMember(chatId, userId int64) (*APIResponse, error) {
 		},
 		OnlyIfBanned: true,
 	}
-	return bot.Request(unbanChatMemberConfig)
+	return bot.requestBool(unbanChatMemberConfig)
 }
 
 // ApproveChatJoinRequest 同意入群申请
-func (bot *BotAPI) ApproveChatJoinRequest(chatId, userId int64) (*APIResponse, error) {
+func (bot *BotAPI) ApproveChatJoinRequest(chatId, userId int64) (bool, error) {
 	approveChatJoinRequest := ApproveChatJoinRequestConfig{
 		ChatConfig: ChatConfig{
 			ChatID: chatId,
 		}, UserID: userId,
 	}
-	return bot.Request(approveChatJoinRequest)
+	return bot.requestBool(approveChatJoinRequest)
 }
 
 // DeclineChatJoinRequest 拒绝入群申请
-func (bot *BotAPI) DeclineChatJoinRequest(chatId, userId int64) (*APIResponse, error) {
+func (bot *BotAPI) DeclineChatJoinRequest(chatId, userId int64) (bool, error) {
 	declineChatJoinRequest := DeclineChatJoinRequest{
 		ChatConfig: ChatConfig{
 			ChatID: chatId,
 		}, UserID: userId,
 	}
-	return bot.Request(declineChatJoinRequest)
+	return bot.requestBool(declineChatJoinRequest)
 }
 
 const (
@@ -873,9 +873,9 @@ func (bot *BotAPI) GetChatInfo(chatId int64) (Chat, error) {
 }
 
 // SetMemberTag 设置成员头衔
-func (bot *BotAPI) SetMemberTag(chatId int64, userId int64, tag string) (*APIResponse, error) {
+func (bot *BotAPI) SetMemberTag(chatId int64, userId int64, tag string) (bool, error) {
 	if len([]rune(tag)) > 16 {
-		return nil, errors.New("tag too long")
+		return false, errors.New("tag too long")
 	}
 
 	chatMemberTagConfig := ChatMemberTagConfig{
@@ -884,7 +884,7 @@ func (bot *BotAPI) SetMemberTag(chatId int64, userId int64, tag string) (*APIRes
 		tag:    tag,
 	}
 
-	return bot.Request(chatMemberTagConfig)
+	return bot.requestBool(chatMemberTagConfig)
 }
 
 // FullName 获取用户全名
@@ -983,9 +983,9 @@ func (bot *BotAPI) SendDocumentBytes(chatID int64, data []byte, filename string)
 	return bot.Send(document)
 }
 
-// SendChatAction 发送聊天动作，例如 typing 或 upload_photo。
-func (bot *BotAPI) SendChatAction(chatID int64, action string) (Message, error) {
-	return bot.Send(NewChatAction(chatID, action))
+// SendChatAction 发送聊天动作，例如 typing 或 upload_photo。成功则返回 True
+func (bot *BotAPI) SendChatAction(chatID int64, action string) (bool, error) {
+	return bot.requestBool(NewChatAction(chatID, action))
 }
 
 // Reply 回复消息，使用默认 Bot 或通过参数指定的 Bot。

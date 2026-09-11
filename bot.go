@@ -362,6 +362,19 @@ func (bot *BotAPI) Send(c Chattable) (Message, error) {
 	return message, err
 }
 
+// requestBool 将 Chattable 发送到 Telegram，并把 result 解析为布尔值。
+func (bot *BotAPI) requestBool(c Chattable) (bool, error) {
+	resp, err := bot.Request(c)
+	if err != nil {
+		return false, err
+	}
+
+	var result bool
+	err = json.Unmarshal(resp.Result, &result)
+
+	return result, err
+}
+
 // 使用此方法可以将一组照片、实时照片、视频、文档或音频作为相册发送。文档和音频文件只能与相同类型的消息分组在一个相册中。成功后，将返回已发送的 Message
 // 对象数组
 func (bot *BotAPI) SendMediaGroup(config MediaGroupConfig) ([]Message, error) {
@@ -1035,6 +1048,61 @@ func (bot *BotAPI) EditGeneralForumTopic(config EditGeneralForumTopicConfig) (bo
 	return result, err
 }
 
+// EditMessageCaption 使用此方法可编辑消息的标题。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) EditMessageCaption(config EditMessageCaptionConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// EditMessageLiveLocation 使用此方法可编辑机器人之前发送的实时位置消息。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) EditMessageLiveLocation(config EditMessageLiveLocationConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// EditMessageMedia 使用此方法可编辑机器人之前发送的消息中的媒体。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) EditMessageMedia(config EditMessageMediaConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// EditMessageReplyMarkup 使用此方法可编辑消息的回复标记。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) EditMessageReplyMarkup(config EditMessageReplyMarkupConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// EditMessageText 使用此方法可编辑消息的文本。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) EditMessageText(config EditMessageTextConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // EditMessageChecklist 使用此方法代表连接的企业帐户编辑清单。成功后，将返回编辑后的消息
 func (bot *BotAPI) EditMessageChecklist(config EditMessageChecklistConfig) (Message, error) {
 	var result Message
@@ -1618,6 +1686,17 @@ func (bot *BotAPI) SetCustomEmojiStickerSetThumbnail(config SetCustomEmojiSticke
 	return result, err
 }
 
+// SetGameScore 使用此方法可设置指定游戏的分数。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) SetGameScore(config SetGameScoreConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // SetManagedBotAccessSettings 使用此方法更改托管机器人的访问设置。成功则返回 True
 func (bot *BotAPI) SetManagedBotAccessSettings(config SetManagedBotAccessSettingsConfig) (bool, error) {
 	var result bool
@@ -1756,6 +1835,17 @@ func (bot *BotAPI) SetUserEmojiStatus(config SetUserEmojiStatusConfig) (bool, er
 	resp, err := bot.Request(config)
 	if err != nil {
 		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// StopMessageLiveLocation 使用此方法可停止机器人之前发送的实时位置消息的更新。成功时，如果编辑的不是内联消息，则返回编辑后的消息；否则返回 True
+func (bot *BotAPI) StopMessageLiveLocation(config StopMessageLiveLocationConfig) (MessageOrBool, error) {
+	var result MessageOrBool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
 	}
 	err = json.Unmarshal(resp.Result, &result)
 	return result, err
