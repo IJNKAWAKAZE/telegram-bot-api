@@ -106,6 +106,27 @@ handler.SendText(chatID, "hello")
 - 用 `handler` 注册命令、回调和等待状态。
 - 最后调用 `handler.Run()` 启动长轮询。
 
+## 并发与退出
+
+`Run` / `RunContext` 会按聊天分发更新：
+
+- 同一个聊天（私聊按用户）里的更新严格按到达顺序逐条处理，所以"等待下一条消息"之类的状态不会乱序。
+- 不同聊天之间并发处理，一个慢处理器不会卡住其他群。
+- 同时执行的处理器数量默认最多 `DefaultMaxConcurrency`（64），可以通过 `handler.MaxConcurrency` 调整；设为 `1` 则恢复为所有更新串行处理。
+
+开启并发后，处理器里如果读写跨聊天共享的全局变量（map、切片、计数器等），需要自己加锁。
+
+需要优雅退出时使用 `RunContext`：取消 `ctx` 后会停止拉取更新，并等待正在执行的处理器结束后再返回。
+
+```go
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+defer stop()
+
+if err := handler.RunContext(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	log.Println(err)
+}
+```
+
 ## 发送消息
 
 ### 普通文本
@@ -566,3 +587,7 @@ bot := &tgbotapi.Bot{BotAPI: api}
 
 - [Telegram Bot API](https://core.telegram.org/bots/api)
 - [BotFather](https://t.me/botfather)
+
+## 许可证
+
+本项目基于 [go-telegram-bot-api/telegram-bot-api](https://github.com/go-telegram-bot-api/telegram-bot-api) 修改而来，以 MIT 许可证发布，详见 [LICENSE](LICENSE)。

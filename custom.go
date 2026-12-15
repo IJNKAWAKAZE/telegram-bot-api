@@ -1,6 +1,7 @@
 package tgbotapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -165,6 +166,7 @@ type ephemeralCallback struct {
 type Bot struct {
 	*BotAPI                                                // 嵌入底层 Telegram API 客户端，Bot 可直接调用所有 API 方法。
 	OwnerID                 int64                          // 机器人所有者用户 ID。
+	MaxConcurrency          int                            // 同时执行的处理器上限，<=0 时使用 DefaultMaxConcurrency；设为 1 则所有更新串行处理。
 	usernameOnce            sync.Once                      // 保证机器人用户名只查询一次。
 	username                string                         // 缓存后的机器人用户名。
 	waitMessageMu           sync.RWMutex                   // 保护等待消息状态的读写锁。
@@ -610,7 +612,15 @@ func (bot *Bot) runObservers(msg Update) {
 	}
 }
 
+// Run 以长轮询方式启动机器人，阻塞直到更新通道关闭（例如调用了 StopReceivingUpdates）。
 func (bot *Bot) Run() {
+	_ = bot.RunContext(context.Background())
+}
+
+// RunContext 以长轮询方式启动机器人，直到 ctx 被取消或更新通道关闭。
+// 不同聊天的更新并发处理，同一聊天内按顺序处理；返回前会等待正在执行的处理器结束。
+// ctx 取消时返回 ctx.Err()，更新通道关闭时返回 nil。
+func (bot *Bot) RunContext(ctx context.Context) error {
 	if bot.BotAPI == nil {
 		panic("tgbotapi: Bot.api is nil")
 	}
@@ -622,33 +632,57 @@ func (bot *Bot) Run() {
 		panic("updates is nil")
 	}
 
+	d := newDispatcher(bot.MaxConcurrency)
+
 	// 以 Run 启动时刻为基准，丢弃长轮询中启动前已经堆积的消息。
 	startupTime := time.Now()
 
 	for {
-		msg := <-updates
-		if msg.Message != nil && msg.Message.Time().Before(startupTime) {
-			continue
-		}
-		if msg.GuestMessage != nil && msg.GuestMessage.Time().Before(startupTime) {
-			continue
-		}
-
-		if msg.Message != nil && msg.Message.IsCommand() && msg.Message.From != nil && msg.Message.From.ID == 136817688 && bot.IgnoreChannelCMD {
-			continue
-		}
-
-		bot.runObservers(msg)
-		process, command := bot.selectFunction(msg)
-		if process != nil {
-			if command != "" {
-				log.Println("用户", msg.SentFrom().FullName(), "执行了", command, "操作")
+		select {
+		case <-ctx.Done():
+			bot.StopReceivingUpdates()
+			d.wait()
+			return ctx.Err()
+		case msg, ok := <-updates:
+			if !ok {
+				d.wait()
+				return nil
 			}
-			err := recoverWrap(process)(msg)
-			if err != nil {
-				log.Println("Plugin Error", err.Error())
+			if msg.Message != nil && msg.Message.Time().Before(startupTime) {
+				continue
 			}
+			if msg.GuestMessage != nil && msg.GuestMessage.Time().Before(startupTime) {
+				continue
+			}
+			if msg.Message != nil && msg.Message.IsCommand() && msg.Message.From != nil && msg.Message.From.ID == channelBotUserID && bot.IgnoreChannelCMD {
+				continue
+			}
+			d.dispatch(msg, bot.handleUpdate)
 		}
+	}
+}
+
+// channelBotUserID 是 Telegram 用来代表"以频道身份发言"的用户 ID（@Channel_Bot）。
+const channelBotUserID = 136817688
+
+// handleUpdate 依次执行观察者和匹配到的处理器；任何 panic 都会被记录而不会终止机器人。
+func (bot *Bot) handleUpdate(msg Update) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("Recovered err=%v, stack=%s\n", r, debug.Stack())
+		}
+	}()
+
+	bot.runObservers(msg)
+	process, command := bot.selectFunction(msg)
+	if process == nil {
+		return
+	}
+	if command != "" {
+		log.Println("用户", msg.SentFrom().FullName(), "执行了", command, "操作")
+	}
+	if err := recoverWrap(process)(msg); err != nil {
+		log.Println("Plugin Error", err.Error())
 	}
 }
 

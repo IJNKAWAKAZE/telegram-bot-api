@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,7 @@ type BotAPI struct {
 	// 用于请求 Telegram API 的 HTTP 客户端。
 	Client          HTTPClient `json:"-"`
 	shutdownChannel chan interface{}
+	shutdownOnce    sync.Once
 
 	apiEndpoint string
 }
@@ -467,7 +469,12 @@ func (bot *BotAPI) GetUpdatesChan(config UpdateConfig) UpdatesChannel {
 			for _, update := range updates {
 				if update.UpdateID >= config.Offset {
 					config.Offset = update.UpdateID + 1
-					ch <- update
+					select {
+					case ch <- update:
+					case <-bot.shutdownChannel:
+						close(ch)
+						return
+					}
 				}
 			}
 		}
@@ -481,7 +488,7 @@ func (bot *BotAPI) StopReceivingUpdates() {
 	if bot.Debug {
 		log.Println("Stopping the update receiver routine...")
 	}
-	close(bot.shutdownChannel)
+	bot.shutdownOnce.Do(func() { close(bot.shutdownChannel) })
 }
 
 // ListenForWebhook 为 Webhook 注册一个 http 处理程序。
