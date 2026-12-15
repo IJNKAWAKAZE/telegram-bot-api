@@ -392,6 +392,8 @@ func (chat *BaseChat) params() (Params, error) {
 	params.AddBool("disable_notification", chat.DisableNotification)
 	params.AddBool("allow_sending_without_reply", chat.AllowSendingWithoutReply)
 	params.AddBool("protect_content", chat.ProtectContent)
+	// 旧的回复参数统一转换为 reply_parameters；paramsFor 中显式设置的 ReplyParameters 会覆盖它。
+	params.dropLegacyReplyIfReplyParameters()
 
 	err := params.AddInterface("reply_markup", chat.ReplyMarkup)
 
@@ -3129,6 +3131,7 @@ func (config MediaGroupConfig) params() (Params, error) {
 		}
 	} else {
 		params.AddNonZero64("reply_to_message_id", config.ReplyToMessageID)
+		params.dropLegacyReplyIfReplyParameters()
 	}
 
 	err := params.AddInterface("media", prepareInputMediaForParams(config.Media))

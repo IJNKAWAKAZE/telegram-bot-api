@@ -237,7 +237,7 @@ func TestSetMySettingsSendsExplicitFalse(t *testing.T) {
 }
 
 func TestReplyParametersCompatibility(t *testing.T) {
-	// 只设置旧字段时保持原有行为。
+	// 只设置旧字段时转换为 reply_parameters，不再发送文档中已移除的旧参数。
 	msg := NewMessage(1, "hi")
 	msg.ReplyToMessageID = 10
 	msg.AllowSendingWithoutReply = true
@@ -245,11 +245,14 @@ func TestReplyParametersCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if params["reply_to_message_id"] != "10" || params["allow_sending_without_reply"] != "true" {
+	if params["reply_parameters"] != `{"allow_sending_without_reply":true,"message_id":10}` {
 		t.Fatalf("legacy reply params = %v", params)
 	}
-	if _, ok := params["reply_parameters"]; ok {
-		t.Fatalf("reply_parameters should not be sent: %v", params)
+	if _, ok := params["reply_to_message_id"]; ok {
+		t.Fatalf("reply_to_message_id should not be sent: %v", params)
+	}
+	if _, ok := params["allow_sending_without_reply"]; ok {
+		t.Fatalf("allow_sending_without_reply should not be sent: %v", params)
 	}
 
 	// 设置 ReplyParameters 后只发送 reply_parameters。
@@ -286,7 +289,7 @@ func TestReplyParametersCompatibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if params["reply_to_message_id"] != "7" {
+	if params["reply_parameters"] != `{"message_id":7}` || params["reply_to_message_id"] != "" {
 		t.Fatalf("media group legacy reply = %v", params)
 	}
 	group.ReplyParameters = &ReplyParameters{MessageID: &replyTo}

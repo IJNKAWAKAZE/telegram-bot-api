@@ -125,7 +125,7 @@ func TestContextCommandArgsAndReply(t *testing.T) {
 		t.Fatalf("sendMessage calls = %d", len(sent))
 	}
 	f := sent[0].form
-	if f.Get("chat_id") != "-100" || f.Get("reply_to_message_id") != "1" || f.Get("parse_mode") != ModeMarkdownV2 || f.Get("text") != "ok" {
+	if f.Get("chat_id") != "-100" || f.Get("reply_parameters") != `{"message_id":1}` || f.Get("parse_mode") != ModeMarkdownV2 || f.Get("text") != "ok" {
 		t.Fatalf("unexpected sendMessage params: %v", f)
 	}
 }
