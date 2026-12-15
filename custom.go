@@ -1,15 +1,11 @@
 package tgbotapi
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"path"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,8 +94,9 @@ func (c CallbackData) Int64At(index int) (int64, error) {
 
 // ExpiringSet 是带过期时间的字符串集合，适合保存待验证成员等临时状态。
 type ExpiringSet struct {
-	mu     sync.Mutex
-	values map[string]time.Time
+	mu        sync.Mutex
+	values    map[string]time.Time
+	lastSweep time.Time
 }
 
 // NewExpiringSet 创建带过期时间的字符串集合。
@@ -110,8 +107,18 @@ func NewExpiringSet() *ExpiringSet {
 // Add 添加一个会在 ttl 后过期的 key。
 func (s *ExpiringSet) Add(key string, ttl time.Duration) {
 	s.mu.Lock()
-	s.values[key] = time.Now().Add(ttl)
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	// 定期清理过期 key，避免只写入、从不查询的 key 一直占用内存。
+	if now.Sub(s.lastSweep) > time.Minute {
+		for k, expiresAt := range s.values {
+			if !expiresAt.IsZero() && now.After(expiresAt) {
+				delete(s.values, k)
+			}
+		}
+		s.lastSweep = now
+	}
+	s.values[key] = now.Add(ttl)
 }
 
 // Contains 检查 key 是否存在且未过期。
@@ -150,583 +157,38 @@ func (s *ExpiringSet) Delete(key string) {
 	s.mu.Unlock()
 }
 
-type waitState struct {
-	Key  string // 等待消息处理器的注册名称。
-	Data any    // 可选。传递给等待上下文处理器的数据。
-}
-
-type waitContextCallback = func(update Update, data any) error
-
-type ephemeralCallback struct {
-	handler   callbackFunction // 临时回调查询对应的处理器。
-	userID    int64            // 可选。允许触发该回调的用户 ID，0 表示不限制。
-	expiresAt time.Time        // 可选。回调过期时间，零值表示不会过期。
-}
-
-type Bot struct {
-	*BotAPI                                                // 嵌入底层 Telegram API 客户端，Bot 可直接调用所有 API 方法。
-	OwnerID                 int64                          // 机器人所有者用户 ID。
-	MaxConcurrency          int                            // 同时执行的处理器上限，<=0 时使用 DefaultMaxConcurrency；设为 1 则所有更新串行处理。
-	usernameOnce            sync.Once                      // 保证机器人用户名只查询一次。
-	username                string                         // 缓存后的机器人用户名。
-	waitMessageMu           sync.RWMutex                   // 保护等待消息状态的读写锁。
-	waitMessages            map[int64]waitState            // 按用户 ID 保存的等待消息状态。
-	callbackMu              sync.RWMutex                   // 保护临时回调表的读写锁。
-	ephemeralCallbacks      map[string]ephemeralCallback   // 按随机 ID 保存的临时回调。
-	observerProcessorSlice  []*genericMatchProcessor       // 观察者处理器，只处理更新但不阻断正常路由。
-	matchProcessorSlice     []*genericMatchProcessor       // 通用匹配处理器。
-	commandProcessor        map[string]callbackFunction    // 普通命令处理器。
-	privateCommandProcessor map[string]callbackFunction    // 私聊命令处理器。
-	photoCommandProcess     map[string]callbackFunction    // 图片命令处理器。
-	replyCommandProcess     map[string]callbackFunction    // 回复命令处理器。
-	inlineQueryProcess      []*inlineMatcher               // 内联查询前缀匹配处理器。
-	callbackQueryProcess    map[string]callbackFunction    // 回调查询处理器。
-	waitMsgProcess          map[string]callbackFunction    // 等待消息处理器。
-	waitContextProcess      map[string]waitContextCallback // 可接收上下文数据的等待消息处理器。
-}
-
-func NewBot(api *BotAPI) *Bot {
-	bot := &Bot{BotAPI: api}
-	bot.InitMap()
-	return bot
-}
-
-func (api *BotAPI) AddHandle() *Bot {
-	return NewBot(api)
-}
-
-func (bot *Bot) botUsername() string {
-	bot.usernameOnce.Do(func() {
-		if bot.BotAPI == nil {
-			return
-		}
-
-		me, err := bot.GetMe()
-		if err != nil {
-			log.Printf("tgbotapi: get bot username failed: %v\n", err)
-			return
-		}
-
-		bot.username = me.UserName
-	})
-
-	return bot.username
-}
-
-func (b *Bot) InitMap() {
-	b.callbackQueryProcess = make(map[string]callbackFunction)
-	b.commandProcessor = make(map[string]callbackFunction)
-	b.privateCommandProcessor = make(map[string]callbackFunction)
-	b.waitMsgProcess = make(map[string]callbackFunction)
-	b.waitContextProcess = make(map[string]waitContextCallback)
-	b.waitMessages = make(map[int64]waitState)
-	b.ephemeralCallbacks = make(map[string]ephemeralCallback)
-	b.photoCommandProcess = make(map[string]callbackFunction)
-	b.replyCommandProcess = make(map[string]callbackFunction)
-}
-
-// SetWaitMessage 保存用户在私聊下一步消息中期望匹配的处理器名称。
-// 等待状态不会过期，会一直保留到用户回复或调用 ClearWaitMessage。
-func (b *Bot) SetWaitMessage(userID int64, waitKey string, data ...any) {
-	var payload any
-	if len(data) > 0 {
-		payload = data[0]
-	}
-
-	b.waitMessageMu.Lock()
-	if b.waitMessages == nil {
-		b.waitMessages = make(map[int64]waitState)
-	}
-	b.waitMessages[userID] = waitState{Key: waitKey, Data: payload}
-	b.waitMessageMu.Unlock()
-}
-
-// ClearWaitMessage 清除用户在私聊中的等待状态。
-func (b *Bot) ClearWaitMessage(userID int64) {
-	b.waitMessageMu.Lock()
-	delete(b.waitMessages, userID)
-	b.waitMessageMu.Unlock()
-}
-
-// HasWaitMessage 检查用户是否存在等待中的消息状态。
-func (b *Bot) HasWaitMessage(userID int64) bool {
-	b.waitMessageMu.RLock()
-	defer b.waitMessageMu.RUnlock()
-
-	_, ok := b.waitMessages[userID]
-	return ok
-}
-
-func (b *Bot) takeWaitMessage(userID int64) (waitState, bool) {
-	b.waitMessageMu.Lock()
-	defer b.waitMessageMu.Unlock()
-
-	state, ok := b.waitMessages[userID]
-	if !ok {
-		return waitState{}, false
-	}
-
-	delete(b.waitMessages, userID)
-	return state, true
-}
-
-type callbackFunction = func(update Update) error
-type inlineMatcher struct {
-	prefix    string
-	processor callbackFunction
-}
-type genericMatchProcessor struct {
-	MatchFunc func(Update) bool
-	Processor callbackFunction
-}
-
-func (b *Bot) NewProcessor(match func(Update) bool, processor func(update Update) error) {
-	b.matchProcessorSlice = append(b.matchProcessorSlice,
-		&genericMatchProcessor{
-			MatchFunc: match,
-			Processor: processor,
-		},
-	)
-}
-
-func (b *Bot) NewObserverProcessor(match func(Update) bool, processor func(update Update) error) {
-	b.observerProcessorSlice = append(b.observerProcessorSlice,
-		&genericMatchProcessor{
-			MatchFunc: match,
-			Processor: processor,
-		},
-	)
-}
-
-func (b *Bot) NewMemberProcessor(processor func(update Update) error) {
-	b.NewProcessor(func(update Update) bool {
-		return update.Message != nil && len(update.Message.NewChatMembers) > 0
-	}, processor)
-}
-
-func (b *Bot) JoinRequestProcessor(processor func(update Update) error) {
-	b.NewProcessor(func(update Update) bool {
-		return update.ChatJoinRequest != nil
-	}, processor)
-}
-
-func (b *Bot) LeftMemberProcessor(processor func(update Update) error) {
-	b.NewProcessor(func(update Update) bool {
-		return update.Message != nil && update.Message.LeftChatMember != nil
-	}, processor)
-}
-
-func (b *Bot) NewCallBackProcessor(callBackType string, processor func(update Update) error) {
-
-	b.addProcessor(callBackType, processor, b.callbackQueryProcess)
-}
-
-func (b *Bot) NewCommandProcessor(command string, processor func(update Update) error) {
-
-	b.addProcessor(command, processor, b.commandProcessor)
-}
-
-func (b *Bot) NewPrivateCommandProcessor(command string, processor func(update Update) error) {
-
-	b.addProcessor(command, processor, b.privateCommandProcessor)
-}
-
-func (b *Bot) NewWaitMessageProcessor(waitMessage string, processor func(update Update) error) {
-
-	b.addProcessor(waitMessage, processor, b.waitMsgProcess)
-}
-
-// NewWaitContextProcessor 注册一个可以接收等待上下文数据的处理器。
-func (b *Bot) NewWaitContextProcessor(waitMessage string, processor func(update Update, data any) error) {
-	b.waitContextProcess[waitMessage] = processor
-}
-
-func (b *Bot) NewPhotoMessageProcessor(command string, processor func(update Update) error) {
-
-	b.addProcessor(command, processor, b.photoCommandProcess)
-}
-
-func (b *Bot) NewReplyMessageProcessor(command string, processor func(update Update) error) {
-
-	b.addProcessor(command, processor, b.replyCommandProcess)
-}
-
-func (b *Bot) NewInlineQueryProcessor(command string, processor callbackFunction) {
-	b.inlineQueryProcess = append(b.inlineQueryProcess, &inlineMatcher{
-		prefix:    command,
-		processor: processor,
-	})
-}
-
-// RequireAdmin 包装处理器，仅允许创建者或管理员调用。
-func (b *Bot) RequireAdmin(permissions uint16, processor callbackFunction) callbackFunction {
-	return func(update Update) error {
-		if b.BotAPI == nil {
-			return errors.New("tgbotapi: Bot.api is nil")
-		}
-
-		chatID := update.ChatID()
-		userID := update.UserID()
-		if chatID == 0 || userID == 0 || !b.IsAdminWithPermissions(chatID, userID, permissions) {
-			if chatID != 0 {
-				_, _ = b.SendText(chatID, "无使用权限！")
-			}
-			return nil
-		}
-
-		return processor(update)
-	}
-}
-
-// SetOwnerID 设置机器人所有者用户 ID。
-func (b *Bot) SetOwnerID(ownerID int64) {
-	b.OwnerID = ownerID
-}
-
-// IsOwner 检查用户是否为机器人所有者。
-func (b *Bot) IsOwner(userID int64) bool {
-	return b != nil && b.OwnerID != 0 && userID != 0 && b.OwnerID == userID
-}
-
-// RequireOwner 包装处理器，仅允许机器人所有者调用。
-func (b *Bot) RequireOwner(processor callbackFunction) callbackFunction {
-	return func(update Update) error {
-		if b == nil || b.BotAPI == nil {
-			return errors.New("tgbotapi: Bot.api is nil")
-		}
-
-		chatID := update.ChatID()
-		userID := update.UserID()
-		if chatID == 0 || userID == 0 || !b.IsOwner(userID) {
-			if chatID != 0 {
-				_, _ = b.SendText(chatID, "无使用权限！")
-			}
-			return nil
-		}
-
-		return processor(update)
-	}
-}
-
-// NewOwnerCommandProcessor 注册仅机器人所有者可用的命令处理器。
-func (b *Bot) NewOwnerCommandProcessor(command string, processor callbackFunction) {
-	b.NewCommandProcessor(command, b.RequireOwner(processor))
-}
-
-// NewOwnerPrivateCommandProcessor 注册仅机器人所有者可用的私聊命令处理器。
-func (b *Bot) NewOwnerPrivateCommandProcessor(command string, processor callbackFunction) {
-	b.NewPrivateCommandProcessor(command, b.RequireOwner(processor))
-}
-
-// NewAdminCommandProcessor 注册仅管理员可用的命令处理器。
-func (b *Bot) NewAdminCommandProcessor(command string, processor callbackFunction) {
-	b.NewCommandProcessor(command, b.RequireAdmin(0, processor))
-}
-
-// NewAdminCommandProcessorWithPermissions 注册需要指定管理权限的命令处理器。
-func (b *Bot) NewAdminCommandProcessorWithPermissions(command string, permissions uint16, processor callbackFunction) {
-	b.NewCommandProcessor(command, b.RequireAdmin(permissions, processor))
-}
-
-// NewAdminPrivateCommandProcessor 注册仅管理员可用的私聊命令处理器。
-func (b *Bot) NewAdminPrivateCommandProcessor(command string, processor callbackFunction) {
-	b.NewPrivateCommandProcessor(command, b.RequireAdmin(0, processor))
-}
-
-// NewAdminPrivateCommandProcessorWithPermissions 注册需要指定管理权限的私聊命令处理器。
-func (b *Bot) NewAdminPrivateCommandProcessorWithPermissions(command string, permissions uint16, processor callbackFunction) {
-	b.NewPrivateCommandProcessor(command, b.RequireAdmin(permissions, processor))
-}
-
-// DefaultEphemeralCallbackTTL 是临时回调的默认过期时间。
-const DefaultEphemeralCallbackTTL = 5 * time.Minute
-
-// RegisterEphemeralCallback 注册一个用随机 ID 标识的临时回调。
-// 返回的 ID 可由调用方拼入 callback_data；ttl 小于等于 0 时不会过期。
-func (b *Bot) RegisterEphemeralCallback(handler callbackFunction, ttl time.Duration, userID ...int64) (string, error) {
-	if handler == nil {
-		return "", errors.New("tgbotapi: ephemeral callback handler is nil")
-	}
-
-	raw := make([]byte, 16)
-	if _, err := rand.Read(raw); err != nil {
-		return "", fmt.Errorf("tgbotapi: generate callback id: %w", err)
-	}
-	id := hex.EncodeToString(raw)
-
-	var ownerID int64
-	if len(userID) > 0 {
-		ownerID = userID[0]
-	}
-
-	entry := ephemeralCallback{handler: handler, userID: ownerID}
-	if ttl > 0 {
-		entry.expiresAt = time.Now().Add(ttl)
-	}
-
-	b.callbackMu.Lock()
-	if b.ephemeralCallbacks == nil {
-		b.ephemeralCallbacks = make(map[string]ephemeralCallback)
-	}
-	b.ephemeralCallbacks[id] = entry
-	b.callbackMu.Unlock()
-
-	return id, nil
-}
-
-func (b *Bot) takeEphemeralCallback(data string, userID int64) (callbackFunction, bool) {
-	b.callbackMu.Lock()
-	defer b.callbackMu.Unlock()
-
-	entry, ok := b.ephemeralCallbacks[data]
-	if !ok {
-		return nil, false
-	}
-	if entry.userID != 0 && entry.userID != userID {
-		return nil, false
-	}
-	if !entry.expiresAt.IsZero() && time.Now().After(entry.expiresAt) {
-		delete(b.ephemeralCallbacks, data)
-		return nil, false
-	}
-
-	delete(b.ephemeralCallbacks, data)
-	return entry.handler, true
-}
-
-func (b *Bot) addProcessor(command string, processor callbackFunction, funcMap map[string]callbackFunction) {
-	_, ok := funcMap[command]
-	if ok {
-		log.Printf("command %s is already added overriding \n", command)
-	}
-	funcMap[command] = processor
-}
-func recoverWrap(function callbackFunction) callbackFunction {
-	return func(msg Update) error {
-		defer func() {
-			if r := recover(); r != nil {
-				s := string(debug.Stack())
-				log.Printf("Recovered err=%v, stack=%s\n", r, s)
-			}
-		}()
-		return function(msg)
-	}
-}
-
-func firstCommand(text string) string {
-	fields := strings.Fields(text)
-	if len(fields) == 0 {
-		return ""
-	}
-
-	return fields[0]
-}
-
-func (bot *Bot) selectFunction(msg Update) (callbackFunction, string) {
-	// 通用优先
-	for _, k := range bot.matchProcessorSlice {
-		if k.MatchFunc(msg) {
-			return k.Processor, ""
-		}
-	}
-	if msg.Message != nil {
-		//照片相关cmd
-		if len(msg.Message.Photo) > 0 {
-			suffix := "@" + bot.botUsername()
-			caption, _ := strings.CutSuffix(msg.Message.Caption, suffix)
-			command := firstCommand(caption)
-			result, ok := bot.photoCommandProcess[command]
-			if ok {
-				return result, command
-			}
-		}
-		if msg.Message.ReplyToMessage != nil {
-			suffix := "@" + bot.botUsername()
-			text, _ := strings.CutSuffix(msg.Message.Text, suffix)
-			command := firstCommand(text)
-			result, ok := bot.replyCommandProcess[command]
-			if ok {
-				return result, command
-			}
-		}
-		//私人命令
-		command := msg.Message.Command()
-		if msg.Message.Chat.IsPrivate() {
-			result, ok := bot.privateCommandProcessor[command]
-			if ok {
-				return result, command
-			}
-			if msg.Message.From != nil {
-				state, ok := bot.takeWaitMessage(msg.Message.From.ID)
-				if ok {
-					if processor, exists := bot.waitContextProcess[state.Key]; exists {
-						return func(update Update) error {
-							return processor(update, state.Data)
-						}, state.Key
-					}
-					processor, exists := bot.waitMsgProcess[state.Key]
-					if !exists {
-						log.Printf("tgbotapi: wait message processor %q not found\n", state.Key)
-						return nil, ""
-					}
-					return processor, state.Key
-				}
-			}
-		}
-		//正常命令
-		result, ok := bot.commandProcessor[command]
-		if ok {
-			return result, command
-		}
-	}
-	// 回调
-	if msg.CallbackQuery != nil {
-		callbackData := msg.CallbackData()
-		var callbackUserID int64
-		if msg.CallbackQuery.From != nil {
-			callbackUserID = msg.CallbackQuery.From.ID
-		}
-		if handler, ok := bot.takeEphemeralCallback(callbackData, callbackUserID); ok {
-			return handler, ""
-		}
-		callback_q := strings.Split(callbackData, ",")[0]
-		result, ok := bot.callbackQueryProcess[callback_q]
-		if ok {
-			return result, ""
-		}
-	}
-	//内联
-	if msg.InlineQuery != nil {
-		for _, v := range bot.inlineQueryProcess {
-			if strings.HasPrefix(msg.InlineQuery.Query, v.prefix) {
-				return v.processor, ""
-			}
-		}
-	}
-	return nil, ""
-}
-
-func (bot *Bot) runObservers(msg Update) {
-	for _, k := range bot.observerProcessorSlice {
-		if k.MatchFunc(msg) {
-			if err := recoverWrap(k.Processor)(msg); err != nil {
-				log.Println("Observer Error", err.Error())
-			}
-		}
-	}
-}
-
-// Run 以长轮询方式启动机器人，阻塞直到更新通道关闭（例如调用了 StopReceivingUpdates）。
-func (bot *Bot) Run() {
-	_ = bot.RunContext(context.Background())
-}
-
-// RunContext 以长轮询方式启动机器人，直到 ctx 被取消或更新通道关闭。
-// 不同聊天的更新并发处理，同一聊天内按顺序处理；返回前会等待正在执行的处理器结束。
-// ctx 取消时返回 ctx.Err()，更新通道关闭时返回 nil。
-func (bot *Bot) RunContext(ctx context.Context) error {
-	if bot.BotAPI == nil {
-		panic("tgbotapi: Bot.api is nil")
-	}
-
-	u := NewUpdate(0)
-	u.Timeout = 60
-	updates := bot.GetUpdatesChan(u)
-	if updates == nil {
-		panic("updates is nil")
-	}
-
-	// ctx 取消时先停止拉取，避免在等待处理器结束期间继续向 Telegram 确认新的更新。
-	stop := context.AfterFunc(ctx, bot.StopReceivingUpdates)
-	defer stop()
-
-	return bot.Serve(ctx, updates)
-}
-
-// Serve 用已注册的处理器处理来自任意更新通道的更新，例如 ListenForWebhook 返回的通道。
-// 调度方式与 RunContext 相同；ctx 取消时返回 ctx.Err()，通道关闭时返回 nil，
-// 返回前会等待正在执行的处理器结束。Serve 不会停止更新来源本身。
-func (bot *Bot) Serve(ctx context.Context, updates UpdatesChannel) error {
-	d := newDispatcher(bot.MaxConcurrency)
-
-	// 以启动时刻为基准，丢弃启动前已经堆积的消息。消息时间只精确到秒，
-	// 所以基准向下取整到秒，避免把启动同一秒内发来的消息误丢。
-	startupTime := time.Now().Truncate(time.Second)
-
-	for {
-		select {
-		case <-ctx.Done():
-			d.wait()
-			return ctx.Err()
-		case msg, ok := <-updates:
-			if !ok {
-				d.wait()
-				return nil
-			}
-			if msg.Message != nil && msg.Message.Time().Before(startupTime) {
-				continue
-			}
-			if msg.GuestMessage != nil && msg.GuestMessage.Time().Before(startupTime) {
-				continue
-			}
-			if msg.Message != nil && msg.Message.IsCommand() && msg.Message.From != nil && msg.Message.From.ID == channelBotUserID && bot.IgnoreChannelCMD {
-				continue
-			}
-			d.dispatch(msg, bot.handleUpdate)
-		}
-	}
-}
-
-// channelBotUserID 是 Telegram 用来代表"以频道身份发言"的用户 ID（@Channel_Bot）。
-const channelBotUserID = 136817688
-
-// handleUpdate 依次执行观察者和匹配到的处理器；任何 panic 都会被记录而不会终止机器人。
-func (bot *Bot) handleUpdate(msg Update) {
-	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("Recovered err=%v, stack=%s\n", r, debug.Stack())
-		}
-	}()
-
-	bot.runObservers(msg)
-	process, command := bot.selectFunction(msg)
-	if process == nil {
-		return
-	}
-	if command != "" {
-		log.Println("用户", msg.SentFrom().FullName(), "执行了", command, "操作")
-	}
-	if err := recoverWrap(process)(msg); err != nil {
-		log.Println("Plugin Error", err.Error())
-	}
-}
-
 // IsAdmin 是否是创建者或管理员
 func (bot *BotAPI) IsAdmin(chatId, userId int64) bool {
 	return bot.IsAdminWithPermissions(chatId, userId, 0)
 }
 
-// IsAdminWithPermissions 权限检查
+// IsAdminWithPermissions 检查用户是否为创建者，或具备指定权限的管理员；查询失败时返回 false。
+// 需要区分"无权限"和"查询失败"时使用 CheckAdmin。
 func (bot *BotAPI) IsAdminWithPermissions(chatId, userId int64, requiredPermissions uint16) bool {
-	getChatMemberConfig := GetChatMemberConfig{
-		ChatConfigWithUser: ChatConfigWithUser{
-			ChatID: chatId,
-			UserID: userId,
-		},
+	ok, err := bot.CheckAdmin(chatId, userId, requiredPermissions)
+	if err != nil {
+		log.Printf("tgbotapi: check admin failed: %v\n", err)
 	}
-	memberInfo, _ := bot.GetChatMember(getChatMemberConfig)
-	if memberInfo.Status == "creator" {
-		return true
-	} else if memberInfo.Status == "administrator" {
-		if requiredPermissions == 0 {
-			return true
-		}
-		adminPermission := convertAdminRightToInt(memberInfo)
-		if adminPermission&requiredPermissions == requiredPermissions {
-			return true
-		}
+	return ok
+}
+
+// CheckAdmin 检查用户是否为创建者，或具备所有 requiredPermissions 权限的管理员
+// （requiredPermissions 为 0 时只要求是管理员）。查询失败时返回错误。
+func (bot *BotAPI) CheckAdmin(chatID, userID int64, requiredPermissions uint16) (bool, error) {
+	member, err := bot.GetChatMember(GetChatMemberConfig{
+		ChatConfigWithUser: ChatConfigWithUser{ChatID: chatID, UserID: userID},
+	})
+	if err != nil {
+		return false, err
 	}
-	return false
+	switch member.Status {
+	case "creator":
+		return true, nil
+	case "administrator":
+		return convertAdminRightToInt(member)&requiredPermissions == requiredPermissions, nil
+	default:
+		return false, nil
+	}
 }
 
 const (
@@ -818,6 +280,35 @@ func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType strin
 		},
 	}
 	return bot.requestBool(restrictChatMemberConfig)
+}
+
+// RestrictMember 把用户在群内的权限设置为 permissions，until 为零值时永久生效。
+func (bot *BotAPI) RestrictMember(chatID, userID int64, permissions ChatPermissions, until time.Time) (bool, error) {
+	config := RestrictChatMemberConfig{
+		ChatMemberConfig: ChatMemberConfig{ChatID: chatID, UserID: userID},
+		Permissions:      &permissions,
+	}
+	if !until.IsZero() {
+		config.UntilDate = until.Unix()
+	}
+	return bot.requestBool(config)
+}
+
+// MuteMember 禁止用户在群内发送任何消息，until 为零值时永久生效。
+func (bot *BotAPI) MuteMember(chatID, userID int64, until time.Time) (bool, error) {
+	return bot.RestrictMember(chatID, userID, ChatPermissions{}, until)
+}
+
+// UnrestrictMember 把用户的权限恢复为群组当前的默认成员权限。
+func (bot *BotAPI) UnrestrictMember(chatID, userID int64) (bool, error) {
+	chat, err := bot.GetChatInfo(chatID)
+	if err != nil {
+		return false, err
+	}
+	if chat.Permissions == nil {
+		return false, errors.New("tgbotapi: chat has no default permissions")
+	}
+	return bot.RestrictMember(chatID, userID, *chat.Permissions, time.Time{})
 }
 
 // BanChatMember 封禁用户
