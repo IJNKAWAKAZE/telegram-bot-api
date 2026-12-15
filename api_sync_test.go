@@ -235,3 +235,159 @@ func TestSetMySettingsSendsExplicitFalse(t *testing.T) {
 		t.Fatal(config.method())
 	}
 }
+
+func TestReplyParametersCompatibility(t *testing.T) {
+	// 只设置旧字段时保持原有行为。
+	msg := NewMessage(1, "hi")
+	msg.ReplyToMessageID = 10
+	msg.AllowSendingWithoutReply = true
+	params, err := msg.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["reply_to_message_id"] != "10" || params["allow_sending_without_reply"] != "true" {
+		t.Fatalf("legacy reply params = %v", params)
+	}
+	if _, ok := params["reply_parameters"]; ok {
+		t.Fatalf("reply_parameters should not be sent: %v", params)
+	}
+
+	// 设置 ReplyParameters 后只发送 reply_parameters。
+	replyTo := int64(20)
+	msg.ReplyParameters = &ReplyParameters{MessageID: &replyTo}
+	params, err = msg.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["reply_parameters"] != `{"message_id":20}` {
+		t.Fatalf("reply_parameters = %q", params["reply_parameters"])
+	}
+	for _, key := range []string{"reply_to_message_id", "allow_sending_without_reply"} {
+		if _, ok := params[key]; ok {
+			t.Fatalf("%s should be dropped when reply_parameters is set: %v", key, params)
+		}
+	}
+
+	// 外层配置自带 ReplyParameters 的情况（VideoConfig）同样生效。
+	video := NewVideo(1, FileID("v"))
+	video.BaseChat.ReplyToMessageID = 5
+	video.ReplyParameters = &ReplyParameters{MessageID: &replyTo}
+	params, err = video.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := params["reply_to_message_id"]; ok || params["reply_parameters"] == "" {
+		t.Fatalf("video reply params = %v", params)
+	}
+
+	group := NewMediaGroup(1, []interface{}{NewInputMediaPhoto(FileID("p"))})
+	group.ReplyToMessageID = 7
+	params, err = group.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["reply_to_message_id"] != "7" {
+		t.Fatalf("media group legacy reply = %v", params)
+	}
+	group.ReplyParameters = &ReplyParameters{MessageID: &replyTo}
+	group.ProtectContent = true
+	params, err = group.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := params["reply_to_message_id"]; ok || params["reply_parameters"] == "" || params["protect_content"] != "true" {
+		t.Fatalf("media group params = %v", params)
+	}
+}
+
+func TestLinkPreviewOptionsMapping(t *testing.T) {
+	msg := NewMessage(1, "https://example.com")
+	msg.DisableWebPagePreview = true
+	params, err := msg.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["link_preview_options"] != `{"is_disabled":true}` {
+		t.Fatalf("link_preview_options = %q", params["link_preview_options"])
+	}
+	if _, ok := params["disable_web_page_preview"]; ok {
+		t.Fatal("disable_web_page_preview must not be sent any more")
+	}
+
+	above := true
+	msg.LinkPreviewOptions = &LinkPreviewOptions{ShowAboveText: &above}
+	params, _ = msg.params()
+	if params["link_preview_options"] != `{"show_above_text":true}` {
+		t.Fatalf("explicit LinkPreviewOptions should win: %q", params["link_preview_options"])
+	}
+
+	plain := NewMessage(1, "x")
+	params, _ = plain.params()
+	if _, ok := params["link_preview_options"]; ok {
+		t.Fatalf("link_preview_options should be omitted by default: %v", params)
+	}
+
+	edit := NewEditMessageText(1, 2, "")
+	edit.DisableWebPagePreview = true
+	edit.RichMessage = &InputRichMessage{}
+	params, err = edit.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := params["text"]; ok {
+		t.Fatalf("empty text should be omitted when rich_message is set: %v", params)
+	}
+	if params["link_preview_options"] != `{"is_disabled":true}` || params["rich_message"] == "" {
+		t.Fatalf("edit params = %v", params)
+	}
+}
+
+func TestCommonSendParamsPerMethod(t *testing.T) {
+	photo := NewPhoto(1, FileID("p"))
+	photo.MessageThreadID = 99
+	photo.BusinessConnectionID = "bc"
+	photo.HasSpoiler = true
+	params, err := photo.params()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["message_thread_id"] != "99" || params["business_connection_id"] != "bc" || params["has_spoiler"] != "true" {
+		t.Fatalf("photo params = %v", params)
+	}
+
+	// sendChatAction 只支持 business_connection_id 和 message_thread_id。
+	action := NewChatAction(1, ChatTyping)
+	action.MessageThreadID = 3
+	action.DirectMessagesTopicID = 4
+	action.MessageEffectID = "e"
+	params, _ = action.params()
+	if params["message_thread_id"] != "3" {
+		t.Fatalf("chat action params = %v", params)
+	}
+	for _, key := range []string{"direct_messages_topic_id", "message_effect_id"} {
+		if _, ok := params[key]; ok {
+			t.Fatalf("sendChatAction must not send %s: %v", key, params)
+		}
+	}
+
+	// forwardMessage 不支持 business_connection_id。
+	forward := NewForward(1, 2, 3)
+	forward.BusinessConnectionID = "bc"
+	params, _ = forward.params()
+	if _, ok := params["business_connection_id"]; ok {
+		t.Fatalf("forwardMessage must not send business_connection_id: %v", params)
+	}
+
+	inline := InlineConfig{InlineQueryID: "q", SwitchPMText: "登录", SwitchPMParameter: "start"}
+	params, _ = inline.params()
+	if params["button"] != `{"text":"登录","start_parameter":"start"}` {
+		t.Fatalf("button = %q", params["button"])
+	}
+	if _, ok := params["switch_pm_text"]; ok {
+		t.Fatal("switch_pm_text must not be sent any more")
+	}
+
+	if (ChatMemberCountConfig{}).method() != "getChatMemberCount" {
+		t.Fatal("ChatMemberCountConfig should call getChatMemberCount")
+	}
+}

@@ -601,9 +601,9 @@ func (bot *BotAPI) GetChatAdministrators(config ChatAdministratorsConfig) ([]Cha
 	return members, err
 }
 
-// GetChatMembersCount 获取聊天中的用户数量。
+// GetChatMembersCount 获取聊天中的用户数量。实际请求 getChatMemberCount。
 //
-// 已弃用：改用 GetChatMemberCount。
+// Deprecated: Telegram 已移除 getChatMembersCount，请改用 GetChatMemberCount。
 func (bot *BotAPI) GetChatMembersCount(config ChatMemberCountConfig) (int, error) {
 	resp, err := bot.Request(config)
 	if err != nil {

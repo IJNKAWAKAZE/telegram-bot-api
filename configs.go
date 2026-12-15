@@ -287,6 +287,101 @@ type BaseChat struct {
 	ReplyMarkup              interface{} // 可选。内联键盘、自定义回复键盘或回复按钮。
 	DisableNotification      bool        // 可选。为 true 时静默发送消息。
 	AllowSendingWithoutReply bool        // 可选。即使 ReplyToMessageID 对应的消息不存在也允许发送。
+
+	// BusinessConnectionID 可选。将代表其发送消息的业务连接的唯一标识符
+	BusinessConnectionID string
+	// MessageThreadID 可选。论坛目标消息线程（主题）的唯一标识符；仅适用于论坛超级群和启用了论坛主题模式的机器人私人聊天
+	MessageThreadID int64
+	// DirectMessagesTopicID 可选。消息将发送到的私信主题的标识符；如果消息发送到频道私信聊天，则必填
+	DirectMessagesTopicID int64
+	// AllowPaidBroadcast 可选。传递 True 以允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast bool
+	// MessageEffectID 可选。要添加到消息中的消息效果的唯一标识符；仅适用于私人聊天
+	MessageEffectID string
+	// SuggestedPostParameters 可选。包含要发送的建议帖子参数的 JSON 序列化对象；仅适用于私信聊天
+	SuggestedPostParameters *SuggestedPostParameters
+	// ReplyParameters 可选。要回复的消息的描述。设置后发送 reply_parameters，并忽略 ReplyToMessageID 与 AllowSendingWithoutReply
+	ReplyParameters *ReplyParameters
+}
+
+// sendParam 表示 BaseChat 中只有部分方法支持的通用发送参数。
+type sendParam uint8
+
+const (
+	sendParamBusinessConnectionID sendParam = 1 << iota
+	sendParamMessageThreadID
+	sendParamDirectMessagesTopicID
+	sendParamAllowPaidBroadcast
+	sendParamMessageEffectID
+	sendParamSuggestedPostParameters
+	sendParamReplyParameters
+
+	sendParamsAll = sendParamBusinessConnectionID | sendParamMessageThreadID | sendParamDirectMessagesTopicID |
+		sendParamAllowPaidBroadcast | sendParamMessageEffectID | sendParamSuggestedPostParameters | sendParamReplyParameters
+)
+
+// sendParamsByMethod 记录各方法按 Bot API 文档支持哪些通用发送参数；未列出的方法不发送这些参数。
+var sendParamsByMethod = map[string]sendParam{
+	"sendMessage":    sendParamsAll,
+	"sendPhoto":      sendParamsAll,
+	"sendAudio":      sendParamsAll,
+	"sendDocument":   sendParamsAll,
+	"sendSticker":    sendParamsAll,
+	"sendVideo":      sendParamsAll,
+	"sendAnimation":  sendParamsAll,
+	"sendVideoNote":  sendParamsAll,
+	"sendVoice":      sendParamsAll,
+	"sendLocation":   sendParamsAll,
+	"sendVenue":      sendParamsAll,
+	"sendContact":    sendParamsAll,
+	"sendDice":       sendParamsAll,
+	"sendInvoice":    sendParamsAll &^ sendParamBusinessConnectionID,
+	"forwardMessage": sendParamMessageThreadID | sendParamDirectMessagesTopicID | sendParamMessageEffectID | sendParamSuggestedPostParameters,
+	"copyMessage":    sendParamsAll &^ sendParamBusinessConnectionID,
+	"sendPoll": sendParamBusinessConnectionID | sendParamMessageThreadID | sendParamAllowPaidBroadcast |
+		sendParamMessageEffectID | sendParamReplyParameters,
+	"sendGame": sendParamBusinessConnectionID | sendParamMessageThreadID | sendParamAllowPaidBroadcast |
+		sendParamMessageEffectID | sendParamReplyParameters,
+	"sendChatAction": sendParamBusinessConnectionID | sendParamMessageThreadID,
+}
+
+// paramsFor 在 params 的基础上，按 method 支持的范围添加 BaseChat 中的通用发送参数。
+// handled 列出外层配置自己声明并负责发送的参数，这些参数在此跳过。
+func (chat *BaseChat) paramsFor(method string, handled sendParam) (Params, error) {
+	params, err := chat.params()
+	if err != nil {
+		return params, err
+	}
+
+	supported := sendParamsByMethod[method] &^ handled
+	if supported&sendParamBusinessConnectionID != 0 {
+		params.AddNonEmpty("business_connection_id", chat.BusinessConnectionID)
+	}
+	if supported&sendParamMessageThreadID != 0 {
+		params.AddNonZero64("message_thread_id", chat.MessageThreadID)
+	}
+	if supported&sendParamDirectMessagesTopicID != 0 {
+		params.AddNonZero64("direct_messages_topic_id", chat.DirectMessagesTopicID)
+	}
+	if supported&sendParamAllowPaidBroadcast != 0 {
+		params.AddBool("allow_paid_broadcast", chat.AllowPaidBroadcast)
+	}
+	if supported&sendParamMessageEffectID != 0 {
+		params.AddNonEmpty("message_effect_id", chat.MessageEffectID)
+	}
+	if supported&sendParamSuggestedPostParameters != 0 {
+		if err := params.AddInterface("suggested_post_parameters", chat.SuggestedPostParameters); err != nil {
+			return params, err
+		}
+	}
+	if supported&sendParamReplyParameters != 0 && chat.ReplyParameters != nil {
+		if err := params.AddInterface("reply_parameters", chat.ReplyParameters); err != nil {
+			return params, err
+		}
+	}
+	params.dropLegacyReplyIfReplyParameters()
+
+	return params, nil
 }
 
 func (chat *BaseChat) params() (Params, error) {
@@ -327,10 +422,14 @@ type BaseEdit struct {
 	InlineMessageID string
 	// ReplyMarkup 可选。内联键盘附加到消息
 	ReplyMarkup *InlineKeyboardMarkup
+	// BusinessConnectionID 可选。将代表其编辑消息的业务连接的唯一标识符
+	BusinessConnectionID string
 }
 
 func (edit BaseEdit) params() (Params, error) {
 	params := make(Params)
+
+	params.AddNonEmpty("business_connection_id", edit.BusinessConnectionID)
 
 	if edit.InlineMessageID != "" {
 		params["inline_message_id"] = edit.InlineMessageID
@@ -354,22 +453,26 @@ type MessageConfig struct {
 	ParseMode string
 	// Entities 可选。文本中出现的特殊实体
 	Entities []MessageEntity
-	// DisableWebPagePreview 字段说明待补充。
+	// DisableWebPagePreview 可选。为 true 且未设置 LinkPreviewOptions 时，发送 link_preview_options {"is_disabled":true}
 	DisableWebPagePreview bool
+	// LinkPreviewOptions 可选。消息的链接预览生成选项；设置后优先于 DisableWebPagePreview
+	LinkPreviewOptions *LinkPreviewOptions
 	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
 	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config MessageConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}
 
 	params.AddNonEmpty("text", config.Text)
-	params.AddBool("disable_web_page_preview", config.DisableWebPagePreview)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	err = params.AddInterface("entities", config.Entities)
+	if err == nil {
+		err = params.AddInterface("link_preview_options", linkPreviewOptions(config.LinkPreviewOptions, config.DisableWebPagePreview))
+	}
 	if err == nil {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
@@ -402,7 +505,7 @@ type ForwardConfig struct {
 }
 
 func (config ForwardConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), sendParamMessageThreadID|sendParamDirectMessagesTopicID|sendParamMessageEffectID|sendParamSuggestedPostParameters)
 	if err != nil {
 		return params, err
 	}
@@ -457,7 +560,7 @@ type CopyMessageConfig struct {
 }
 
 func (config CopyMessageConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), sendParamsAll)
 	if err != nil {
 		return params, err
 	}
@@ -480,6 +583,7 @@ func (config CopyMessageConfig) params() (Params, error) {
 		err = params.AddInterface("reply_parameters", config.ReplyParameters)
 	}
 
+	params.dropLegacyReplyIfReplyParameters()
 	return params, err
 }
 
@@ -499,18 +603,24 @@ type PhotoConfig struct {
 	ParseMode string
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool
+	// HasSpoiler 可选。如果照片需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool
 	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
 	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config PhotoConfig) params() (Params, error) {
-	params, err := config.BaseFile.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}
 
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
+	params.AddBool("show_caption_above_media", config.ShowCaptionAboveMedia)
+	params.AddBool("has_spoiler", config.HasSpoiler)
 	err = params.AddInterface("caption_entities", config.CaptionEntities)
 	if err == nil {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
@@ -562,7 +672,7 @@ type AudioConfig struct {
 }
 
 func (config AudioConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}
@@ -619,11 +729,14 @@ type DocumentConfig struct {
 }
 
 func (config DocumentConfig) params() (Params, error) {
-	params, err := config.BaseFile.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	params.AddBool("disable_content_type_detection", config.DisableContentTypeDetection)
+	if err == nil {
+		err = params.AddInterface("caption_entities", config.CaptionEntities)
+	}
 	if err == nil {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
@@ -655,12 +768,15 @@ func (config DocumentConfig) files() []RequestFile {
 type StickerConfig struct {
 	// BaseFile 嵌入基础配置。
 	BaseFile
+	// Emoji 可选。与贴纸对应的表情符号；仅适用于刚上传的贴纸
+	Emoji string
 	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
 	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config StickerConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
+	params.AddNonEmpty("emoji", config.Emoji)
 	if err == nil {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
@@ -726,7 +842,7 @@ type VideoConfig struct {
 }
 
 func (config VideoConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), sendParamsAll)
 	if err != nil {
 		return params, err
 	}
@@ -756,6 +872,7 @@ func (config VideoConfig) params() (Params, error) {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
 
+	params.dropLegacyReplyIfReplyParameters()
 	return params, err
 }
 
@@ -827,7 +944,7 @@ type AnimationConfig struct {
 }
 
 func (config AnimationConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), sendParamsAll)
 	if err != nil {
 		return params, err
 	}
@@ -855,6 +972,7 @@ func (config AnimationConfig) params() (Params, error) {
 		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
 
+	params.dropLegacyReplyIfReplyParameters()
 	return params, err
 }
 
@@ -893,7 +1011,7 @@ type VideoNoteConfig struct {
 }
 
 func (config VideoNoteConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params.AddNonZero("duration", config.Duration)
 	params.AddNonZero("length", config.Length)
@@ -943,7 +1061,7 @@ type VoiceConfig struct {
 }
 
 func (config VoiceConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}
@@ -994,7 +1112,7 @@ type LocationConfig struct {
 }
 
 func (config LocationConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params.AddNonZeroFloat("latitude", config.Latitude)
 	params.AddNonZeroFloat("longitude", config.Longitude)
@@ -1022,6 +1140,8 @@ type EditMessageLiveLocationConfig struct {
 	HorizontalAccuracy   float64 // 可选
 	Heading              int     // 可选
 	ProximityAlertRadius int     // 可选
+	// LivePeriod 可选。位置可以更新的新时长（秒），从消息发送日期起算。如果指定 0x7FFFFFFF，则可以永久更新。否则新值不得超过当前 live_period 加一天，且不得小于当前 live_period
+	LivePeriod int
 }
 
 func (config EditMessageLiveLocationConfig) params() (Params, error) {
@@ -1032,6 +1152,7 @@ func (config EditMessageLiveLocationConfig) params() (Params, error) {
 	params.AddNonZeroFloat("horizontal_accuracy", config.HorizontalAccuracy)
 	params.AddNonZero("heading", config.Heading)
 	params.AddNonZero("proximity_alert_radius", config.ProximityAlertRadius)
+	params.AddNonZero("live_period", config.LivePeriod)
 
 	return params, err
 }
@@ -1075,7 +1196,7 @@ type VenueConfig struct {
 }
 
 func (config VenueConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params.AddNonZeroFloat("latitude", config.Latitude)
 	params.AddNonZeroFloat("longitude", config.Longitude)
@@ -1113,7 +1234,7 @@ type ContactConfig struct {
 }
 
 func (config ContactConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params["phone_number"] = config.PhoneNumber
 	params["first_name"] = config.FirstName
@@ -1202,7 +1323,7 @@ type SendPollConfig struct {
 }
 
 func (config SendPollConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), sendParamBusinessConnectionID|sendParamMessageThreadID|sendParamAllowPaidBroadcast|sendParamMessageEffectID|sendParamReplyParameters)
 	if err != nil {
 		return params, err
 	}
@@ -1304,6 +1425,7 @@ func (config SendPollConfig) params() (Params, error) {
 		return params, err
 	}
 
+	params.dropLegacyReplyIfReplyParameters()
 	return params, err
 }
 
@@ -1327,7 +1449,7 @@ type GameConfig struct {
 }
 
 func (config GameConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params["game_short_name"] = config.GameShortName
 
@@ -1421,7 +1543,7 @@ type ChatActionConfig struct {
 }
 
 func (config ChatActionConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 
 	params["action"] = config.Action
 
@@ -1442,8 +1564,12 @@ type EditMessageTextConfig struct {
 	ParseMode string
 	// Entities 可选。文本中出现的特殊实体
 	Entities []MessageEntity
-	// DisableWebPagePreview 字段说明待补充。
+	// DisableWebPagePreview 可选。为 true 且未设置 LinkPreviewOptions 时，发送 link_preview_options {"is_disabled":true}
 	DisableWebPagePreview bool
+	// LinkPreviewOptions 可选。消息的链接预览生成选项；设置后优先于 DisableWebPagePreview
+	LinkPreviewOptions *LinkPreviewOptions
+	// RichMessage 可选。消息的新富内容；设置后 Text 可以为空
+	RichMessage *InputRichMessage
 }
 
 func (config EditMessageTextConfig) params() (Params, error) {
@@ -1452,12 +1578,29 @@ func (config EditMessageTextConfig) params() (Params, error) {
 		return params, err
 	}
 
-	params["text"] = config.Text
+	if config.Text != "" || config.RichMessage == nil {
+		params["text"] = config.Text
+	}
 	params.AddNonEmpty("parse_mode", config.ParseMode)
-	params.AddBool("disable_web_page_preview", config.DisableWebPagePreview)
 	err = params.AddInterface("entities", config.Entities)
+	if err == nil {
+		err = params.AddInterface("link_preview_options", linkPreviewOptions(config.LinkPreviewOptions, config.DisableWebPagePreview))
+	}
+	if err == nil {
+		err = params.AddInterface("rich_message", config.RichMessage)
+	}
 
 	return params, err
+}
+
+// linkPreviewOptions 返回要发送的 link_preview_options：优先使用 options，
+// 否则在 disable 为 true 时兼容旧的 disable_web_page_preview 语义。
+func linkPreviewOptions(options *LinkPreviewOptions, disable bool) *LinkPreviewOptions {
+	if options != nil || !disable {
+		return options
+	}
+	disabled := true
+	return &LinkPreviewOptions{IsDisabled: &disabled}
 }
 
 func (config EditMessageTextConfig) method() string {
@@ -1474,6 +1617,8 @@ type EditMessageCaptionConfig struct {
 	ParseMode string
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True。仅支持动画、照片和视频消息
+	ShowCaptionAboveMedia bool
 }
 
 func (config EditMessageCaptionConfig) params() (Params, error) {
@@ -1484,6 +1629,7 @@ func (config EditMessageCaptionConfig) params() (Params, error) {
 
 	params["caption"] = config.Caption
 	params.AddNonEmpty("parse_mode", config.ParseMode)
+	params.AddBool("show_caption_above_media", config.ShowCaptionAboveMedia)
 	err = params.AddInterface("caption_entities", config.CaptionEntities)
 
 	return params, err
@@ -1699,10 +1845,12 @@ type InlineConfig struct {
 	IsPersonal bool `json:"is_personal"`
 	// NextOffset 可选。下一个请求的偏移量。如果为空，则没有更多结果
 	NextOffset string `json:"next_offset"`
-	// SwitchPMText 字段说明待补充。
+	// SwitchPMText 旧参数。未设置 Button 时，会与 SwitchPMParameter 一起转换为 button {text, start_parameter} 发送
 	SwitchPMText string `json:"switch_pm_text"`
-	// SwitchPMParameter 字段说明待补充。
+	// SwitchPMParameter 旧参数。见 SwitchPMText
 	SwitchPMParameter string `json:"switch_pm_parameter"`
+	// Button 可选。显示在内联查询结果上方的按钮的 JSON 序列化对象
+	Button *InlineQueryResultsButton `json:"button,omitempty"`
 }
 
 func (config InlineConfig) method() string {
@@ -1716,8 +1864,16 @@ func (config InlineConfig) params() (Params, error) {
 	params.AddNonZero("cache_time", config.CacheTime)
 	params.AddBool("is_personal", config.IsPersonal)
 	params.AddNonEmpty("next_offset", config.NextOffset)
-	params.AddNonEmpty("switch_pm_text", config.SwitchPMText)
-	params.AddNonEmpty("switch_pm_parameter", config.SwitchPMParameter)
+	button := config.Button
+	if button == nil && config.SwitchPMText != "" {
+		button = &InlineQueryResultsButton{Text: config.SwitchPMText}
+		if config.SwitchPMParameter != "" {
+			button.StartParameter = &config.SwitchPMParameter
+		}
+	}
+	if err := params.AddInterface("button", button); err != nil {
+		return params, err
+	}
 	err := params.AddInterface("results", config.Results)
 
 	return params, err
@@ -2069,13 +2225,15 @@ func (ChatInfoConfig) method() string {
 }
 
 // ChatMemberCountConfig 包含有关获取聊天中的用户数量的信息。
+//
+// Deprecated: Telegram 已移除 getChatMembersCount，该配置现在请求 getChatMemberCount；请改用 GetChatMemberCountConfig。
 type ChatMemberCountConfig struct {
 	// ChatConfig 嵌入基础配置。
 	ChatConfig
 }
 
 func (ChatMemberCountConfig) method() string {
-	return "getChatMembersCount"
+	return "getChatMemberCount"
 }
 
 // ChatAdministratorsConfig 包含有关获取聊天管理员的信息。
@@ -2371,7 +2529,7 @@ type InvoiceConfig struct {
 }
 
 func (config InvoiceConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}
@@ -2488,6 +2646,8 @@ type PinChatMessageConfig struct {
 	MessageID int
 	// DisableNotification 默默地发送消息。用户将收到无声音的通知
 	DisableNotification bool
+	// BusinessConnectionID 可选。将代表其置顶消息的业务连接的唯一标识符
+	BusinessConnectionID string
 }
 
 func (config PinChatMessageConfig) method() string {
@@ -2496,6 +2656,8 @@ func (config PinChatMessageConfig) method() string {
 
 func (config PinChatMessageConfig) params() (Params, error) {
 	params := make(Params)
+
+	params.AddNonEmpty("business_connection_id", config.BusinessConnectionID)
 
 	params.AddFirstValid("chat_id", config.ChatID, config.ChannelUsername)
 	params.AddNonZero("message_id", config.MessageID)
@@ -2514,6 +2676,8 @@ type UnpinChatMessageConfig struct {
 	ChannelUsername string
 	// MessageID 可选。原始聊天中的唯一消息标识符。仅当原始聊天是超级群或频道时才可用
 	MessageID int
+	// BusinessConnectionID 可选。将代表其取消置顶消息的业务连接的唯一标识符
+	BusinessConnectionID string
 }
 
 func (config UnpinChatMessageConfig) method() string {
@@ -2522,6 +2686,8 @@ func (config UnpinChatMessageConfig) method() string {
 
 func (config UnpinChatMessageConfig) params() (Params, error) {
 	params := make(Params)
+
+	params.AddNonEmpty("business_connection_id", config.BusinessConnectionID)
 
 	params.AddFirstValid("chat_id", config.ChatID, config.ChannelUsername)
 	params.AddNonZero("message_id", config.MessageID)
@@ -2924,7 +3090,22 @@ type MediaGroupConfig struct {
 
 	Media               []interface{} // 必填。要发送的媒体数组，元素为 InputMediaPhoto、InputMediaVideo 等。
 	DisableNotification bool          // 可选。为 true 时静默发送消息。
-	ReplyToMessageID    int64         // 可选。要回复的消息 ID。
+	ReplyToMessageID    int64         // 可选。要回复的消息 ID；设置 ReplyParameters 后忽略。
+
+	// BusinessConnectionID 可选。将代表其发送消息的业务连接的唯一标识符
+	BusinessConnectionID string
+	// MessageThreadID 可选。论坛目标消息线程（主题）的唯一标识符
+	MessageThreadID int64
+	// DirectMessagesTopicID 可选。消息将发送到的私信主题的标识符；如果消息发送到频道私信聊天，则必填
+	DirectMessagesTopicID int64
+	// ProtectContent 可选。保护已发送消息的内容不被转发和保存
+	ProtectContent bool
+	// AllowPaidBroadcast 可选。传递 True 以允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用
+	AllowPaidBroadcast bool
+	// MessageEffectID 可选。要添加到消息中的消息效果的唯一标识符；仅适用于私人聊天
+	MessageEffectID string
+	// ReplyParameters 可选。要回复的消息的描述。设置后发送 reply_parameters，而不是 reply_to_message_id
+	ReplyParameters *ReplyParameters
 }
 
 func (config MediaGroupConfig) method() string {
@@ -2935,8 +3116,20 @@ func (config MediaGroupConfig) params() (Params, error) {
 	params := make(Params)
 
 	params.AddFirstValid("chat_id", config.ChatID, config.ChannelUsername)
+	params.AddNonEmpty("business_connection_id", config.BusinessConnectionID)
+	params.AddNonZero64("message_thread_id", config.MessageThreadID)
+	params.AddNonZero64("direct_messages_topic_id", config.DirectMessagesTopicID)
 	params.AddBool("disable_notification", config.DisableNotification)
-	params.AddNonZero64("reply_to_message_id", config.ReplyToMessageID)
+	params.AddBool("protect_content", config.ProtectContent)
+	params.AddBool("allow_paid_broadcast", config.AllowPaidBroadcast)
+	params.AddNonEmpty("message_effect_id", config.MessageEffectID)
+	if config.ReplyParameters != nil {
+		if err := params.AddInterface("reply_parameters", config.ReplyParameters); err != nil {
+			return params, err
+		}
+	} else {
+		params.AddNonZero64("reply_to_message_id", config.ReplyToMessageID)
+	}
 
 	err := params.AddInterface("media", prepareInputMediaForParams(config.Media))
 
@@ -2961,7 +3154,7 @@ func (config DiceConfig) method() string {
 }
 
 func (config DiceConfig) params() (Params, error) {
-	params, err := config.BaseChat.params()
+	params, err := config.BaseChat.paramsFor(config.method(), 0)
 	if err != nil {
 		return params, err
 	}

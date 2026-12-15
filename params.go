@@ -95,3 +95,12 @@ func (p Params) AddFirstValid(key string, args ...interface{}) error {
 
 	return nil
 }
+
+// dropLegacyReplyIfReplyParameters 在已设置 reply_parameters 时移除旧的
+// reply_to_message_id 与 allow_sending_without_reply，避免两者同时发送。
+func (p Params) dropLegacyReplyIfReplyParameters() {
+	if _, ok := p["reply_parameters"]; ok {
+		delete(p, "reply_to_message_id")
+		delete(p, "allow_sending_without_reply")
+	}
+}
