@@ -18,7 +18,7 @@ github.com/ijnkawakaze/telegram-bot-api
 - 按聊天并发处理更新，支持优雅退出。
 - 等待用户下一条消息、临时回调、延迟删除，存储可替换为 Redis 等持久化实现。
 - 大部分类型和方法使用中文注释，便于阅读。
-- 当前同步到 Telegram Bot API 10.2。
+- 当前同步到 Telegram Bot API 10.5。
 
 ## 安装
 
@@ -65,6 +65,8 @@ func main() {
 ```
 
 `NewBotAPI` 会立即调用 `getMe` 获取机器人信息；失败时返回错误，可以提前发现 token 或网络问题。
+
+从 Bot API 10.5 起，`getMe` 返回 `BotFullInfo`，`bot.Self` 也是 `BotFullInfo`。`bot.Self.ID`、`bot.Self.UserName` 等常用字段用法不变；`CanJoinGroups`、`SupportsInlineQueries` 等只属于机器人的字段已从 `User` 移到 `BotFullInfo`。
 
 ## 核心概念
 
