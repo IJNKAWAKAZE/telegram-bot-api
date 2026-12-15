@@ -44,7 +44,7 @@ type BotAPI struct {
 //
 // 它需要一个令牌，由 Telegram 上的 @BotFather（https://t.me/botfather）提供。
 func NewBotAPI(token string) (*BotAPI, error) {
-	return NewBotAPIWithClient(token, APIEndpoint, &http.Client{})
+	return NewBotAPIWithClient(token, APIEndpoint, newDefaultHTTPClient())
 }
 
 // NewBotAPIWithAPIEndpoint 创建一个新的 BotAPI 实例
@@ -52,7 +52,7 @@ func NewBotAPI(token string) (*BotAPI, error) {
 //
 // 它需要一个令牌，由 Telegram 上的 @BotFather（https://t.me/botfather）和 API 端点提供。
 func NewBotAPIWithAPIEndpoint(token, apiEndpoint string) (*BotAPI, error) {
-	return NewBotAPIWithClient(token, apiEndpoint, &http.Client{})
+	return NewBotAPIWithClient(token, apiEndpoint, newDefaultHTTPClient())
 }
 
 // NewBotAPIWithClient 创建一个新的 BotAPI 实例
@@ -116,7 +116,7 @@ func (bot *BotAPI) MakeRequest(endpoint string, params Params) (*APIResponse, er
 
 	resp, err := bot.Client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, bot.redactError(err)
 	}
 	defer resp.Body.Close()
 
@@ -240,7 +240,7 @@ func (bot *BotAPI) UploadFiles(endpoint string, params Params, files []RequestFi
 
 	resp, err := bot.Client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, bot.redactError(err)
 	}
 	defer resp.Body.Close()
 
@@ -1945,3 +1945,30 @@ func (bot *BotAPI) VerifyUser(config VerifyUserConfig) (bool, error) {
 	err = json.Unmarshal(resp.Result, &result)
 	return result, err
 }
+
+// defaultResponseHeaderTimeout 是默认 HTTP 客户端等待响应头的上限。
+// 它从请求体发送完毕后开始计时，因此不会限制大文件上传本身的耗时；
+// 只需要大于长轮询的 timeout，即可防止网络异常时请求永久挂起。
+const defaultResponseHeaderTimeout = 2 * time.Minute
+
+func newDefaultHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = defaultResponseHeaderTimeout
+	return &http.Client{Transport: transport}
+}
+
+// redactError 把错误信息里的机器人 token 替换掉，避免网络错误（*url.Error 会带上完整 URL）把 token 打进日志。
+func (bot *BotAPI) redactError(err error) error {
+	if err == nil || bot.Token == "" || !strings.Contains(err.Error(), bot.Token) {
+		return err
+	}
+	return &redactedError{msg: strings.ReplaceAll(err.Error(), bot.Token, "<token>"), err: err}
+}
+
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }

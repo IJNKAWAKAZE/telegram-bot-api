@@ -209,3 +209,55 @@ func TestWaitMessageSeenByNextMessageInSameChat(t *testing.T) {
 		t.Fatal("wait processor never ran")
 	}
 }
+
+func TestNetworkErrorsDoNotLeakToken(t *testing.T) {
+	srv := fakeTelegram(t, nil)
+	api, err := NewBotAPIWithAPIEndpoint("123456:SECRET", srv.URL+"/bot%s/%s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Close() // 之后的请求都会遇到连接错误
+
+	_, err = api.GetMe()
+	if err == nil {
+		t.Fatal("expected a network error")
+	}
+	if strings.Contains(err.Error(), "SECRET") {
+		t.Fatalf("token leaked in error: %v", err)
+	}
+	if !strings.Contains(err.Error(), "<token>") {
+		t.Fatalf("expected redacted URL in error, got: %v", err)
+	}
+}
+
+func TestServeHandlesExternalChannel(t *testing.T) {
+	srv := fakeTelegram(t, nil)
+	defer srv.Close()
+	api, err := NewBotAPIWithAPIEndpoint("token", srv.URL+"/bot%s/%s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot := api.AddHandle()
+
+	var handled atomic.Int32
+	bot.NewProcessor(func(u Update) bool { return u.Message != nil }, func(Update) error {
+		handled.Add(1)
+		return nil
+	})
+
+	updates := make(chan Update, 3)
+	updates <- chatUpdate(1, 1, "a")
+	updates <- chatUpdate(2, 2, "b")
+	// 与启动处于同一秒的消息不应被当作积压消息丢弃。
+	sameSecond := chatUpdate(3, 3, "c")
+	sameSecond.Message.Date = time.Now().Unix()
+	updates <- sameSecond
+	close(updates)
+
+	if err := bot.Serve(context.Background(), updates); err != nil {
+		t.Fatalf("Serve returned %v", err)
+	}
+	if n := handled.Load(); n != 3 {
+		t.Fatalf("handled %d updates, want 3", n)
+	}
+}

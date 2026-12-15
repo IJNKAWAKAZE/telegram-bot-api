@@ -665,7 +665,7 @@ func (m *Message) Time() time.Time {
 
 // IsCommand 返回消息是否以“bot_command”实体开头。
 func (m *Message) IsCommand() bool {
-	if m.Entities == nil || len(m.Entities) == 0 {
+	if len(m.Entities) == 0 {
 		return false
 	}
 

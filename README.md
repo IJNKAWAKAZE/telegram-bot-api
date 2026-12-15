@@ -116,6 +116,8 @@ handler.SendText(chatID, "hello")
 
 开启并发后，处理器里如果读写跨聊天共享的全局变量（map、切片、计数器等），需要自己加锁。
 
+`NewBotAPI` 创建的默认 HTTP 客户端在请求发出后最多等待 2 分钟响应头，网络异常时长轮询不会永久卡住；需要自定义代理或超时可以用 `NewBotAPIWithClient`。网络错误信息里的 token 会被替换为 `<token>`，可以放心打印到日志。
+
 需要优雅退出时使用 `RunContext`：取消 `ctx` 后会停止拉取更新，并等待正在执行的处理器结束后再返回。
 
 ```go
@@ -510,6 +512,20 @@ for update := range updates {
 }
 
 http.ListenAndServe(":8443", nil)
+```
+
+如果想在 Webhook 模式下继续使用 `Bot` 注册的命令、回调和等待处理器，把通道交给 `Serve`，调度方式与 `Run` 相同：
+
+```go
+handler := bot.AddHandle()
+// handler.NewCommandProcessor(...)
+
+updates := bot.ListenForWebhook("/" + bot.Token)
+go http.ListenAndServe(":8443", nil)
+
+if err := handler.Serve(ctx, updates); err != nil {
+	log.Println(err)
+}
 ```
 
 也可直接处理单个请求：

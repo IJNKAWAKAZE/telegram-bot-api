@@ -368,7 +368,9 @@ func (b *Bot) RequireAdmin(permissions uint16, processor callbackFunction) callb
 		chatID := update.ChatID()
 		userID := update.UserID()
 		if chatID == 0 || userID == 0 || !b.IsAdminWithPermissions(chatID, userID, permissions) {
-			_, _ = b.SendText(chatID, "无使用权限！")
+			if chatID != 0 {
+				_, _ = b.SendText(chatID, "无使用权限！")
+			}
 			return nil
 		}
 
@@ -396,7 +398,9 @@ func (b *Bot) RequireOwner(processor callbackFunction) callbackFunction {
 		chatID := update.ChatID()
 		userID := update.UserID()
 		if chatID == 0 || userID == 0 || !b.IsOwner(userID) {
-			_, _ = b.SendText(chatID, "无使用权限！")
+			if chatID != 0 {
+				_, _ = b.SendText(chatID, "无使用权限！")
+			}
 			return nil
 		}
 
@@ -632,15 +636,26 @@ func (bot *Bot) RunContext(ctx context.Context) error {
 		panic("updates is nil")
 	}
 
+	// ctx 取消时先停止拉取，避免在等待处理器结束期间继续向 Telegram 确认新的更新。
+	stop := context.AfterFunc(ctx, bot.StopReceivingUpdates)
+	defer stop()
+
+	return bot.Serve(ctx, updates)
+}
+
+// Serve 用已注册的处理器处理来自任意更新通道的更新，例如 ListenForWebhook 返回的通道。
+// 调度方式与 RunContext 相同；ctx 取消时返回 ctx.Err()，通道关闭时返回 nil，
+// 返回前会等待正在执行的处理器结束。Serve 不会停止更新来源本身。
+func (bot *Bot) Serve(ctx context.Context, updates UpdatesChannel) error {
 	d := newDispatcher(bot.MaxConcurrency)
 
-	// 以 Run 启动时刻为基准，丢弃长轮询中启动前已经堆积的消息。
-	startupTime := time.Now()
+	// 以启动时刻为基准，丢弃启动前已经堆积的消息。消息时间只精确到秒，
+	// 所以基准向下取整到秒，避免把启动同一秒内发来的消息误丢。
+	startupTime := time.Now().Truncate(time.Second)
 
 	for {
 		select {
 		case <-ctx.Done():
-			bot.StopReceivingUpdates()
 			d.wait()
 			return ctx.Err()
 		case msg, ok := <-updates:
@@ -1060,9 +1075,13 @@ func (bot *BotAPI) DownloadFile(fileID string) (io.ReadCloser, string, error) {
 		return nil, "", err
 	}
 
-	response, err := http.Get(url)
+	request, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, "", bot.redactError(err)
+	}
+	response, err := bot.Client.Do(request)
+	if err != nil {
+		return nil, "", bot.redactError(err)
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
@@ -1092,7 +1111,7 @@ func (bot *BotAPI) DeleteMessageAfter(chatID int64, messageID int64, delay time.
 	}
 
 	time.AfterFunc(delay, func() {
-		_, _ = bot.Send(NewDeleteMessage(chatID, messageID))
+		_, _ = bot.Request(NewDeleteMessage(chatID, messageID))
 	})
 }
 
@@ -1138,7 +1157,7 @@ func (c *MessageCleaner) DeleteAfter(chatID int64, messageID int64, delay time.D
 
 		select {
 		case <-timer.C:
-			_, _ = c.api.Send(NewDeleteMessage(chatID, messageID))
+			_, _ = c.api.Request(NewDeleteMessage(chatID, messageID))
 		case <-c.stop:
 		}
 	}()
