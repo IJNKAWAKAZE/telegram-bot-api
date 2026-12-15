@@ -31,7 +31,7 @@ type BotAPI struct {
 	IgnoreChannelCMD bool `json:"ignoreChannelCMD"` //忽略来自频道的指令
 
 	// 调用 getMe 后缓存的机器人信息。
-	Self User `json:"-"`
+	Self BotFullInfo `json:"-"`
 	// 用于请求 Telegram API 的 HTTP 客户端。
 	Client          HTTPClient `json:"-"`
 	shutdownChannel chan interface{}
@@ -283,17 +283,17 @@ func (bot *BotAPI) GetFileDirectURL(fileID string) (string, error) {
 	return file.Link(bot.Token), nil
 }
 
-// 测试机器人身份验证令牌的简单方法。不需要参数。以 User 对象的形式返回有关机器人的基本信息
-func (bot *BotAPI) GetMe() (User, error) {
+// 测试机器人身份验证令牌的简单方法。不需要参数。以 BotFullInfo 对象的形式返回有关机器人的信息
+func (bot *BotAPI) GetMe() (BotFullInfo, error) {
 	resp, err := bot.MakeRequest("getMe", nil)
 	if err != nil {
-		return User{}, err
+		return BotFullInfo{}, err
 	}
 
-	var user User
-	err = json.Unmarshal(resp.Result, &user)
+	var info BotFullInfo
+	err = json.Unmarshal(resp.Result, &info)
 
-	return user, err
+	return info, err
 }
 
 // 如果消息定向到此机器人，则 IsMessageToMe 返回 true。
@@ -791,6 +791,17 @@ func (bot *BotAPI) AnswerChatJoinRequestQuery(config AnswerChatJoinRequestQueryC
 	return result, err
 }
 
+// AnswerWidgetQuery 使用此方法回答来自小组件的查询。必须在 15 秒内回答查询。答复只会被发送查询的小组件收到，并且不会更改小组件的数据；请使用 editMessageWidgetData 或 editSharedWidgetData 更改数据。成功则返回 True
+func (bot *BotAPI) AnswerWidgetQuery(config AnswerWidgetQueryConfig) (bool, error) {
+	var result bool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // ApproveSuggestedPost 使用此方法可以批准直接消息聊天中的建议帖子。机器人必须在相应频道聊天中拥有“can_post_messages”管理员权限。成功则返回 True
 func (bot *BotAPI) ApproveSuggestedPost(config ApproveSuggestedPostConfig) (bool, error) {
 	var result bool
@@ -892,6 +903,17 @@ func (bot *BotAPI) DeclineSuggestedPost(config DeclineSuggestedPostConfig) (bool
 
 // DeleteAllMessageReactions 使用此方法可删除给定用户或聊天添加的群组或超级群组聊天中最多 10000 个最近的反应。机器人必须在聊天中拥有“can_delete_messages”管理员权限。成功则返回 True
 func (bot *BotAPI) DeleteAllMessageReactions(config DeleteAllMessageReactionsConfig) (bool, error) {
+	var result bool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// DeleteBusinessAccountGift 删除托管企业帐户拥有的普通礼物，且不会因此获得 Telegram Stars。需要 can_convert_gifts_to_stars 业务机器人权限。成功则返回 True
+func (bot *BotAPI) DeleteBusinessAccountGift(config DeleteBusinessAccountGiftConfig) (bool, error) {
 	var result bool
 	resp, err := bot.Request(config)
 	if err != nil {
@@ -1121,6 +1143,28 @@ func (bot *BotAPI) EditMessageChecklist(config EditMessageChecklistConfig) (Mess
 	return result, err
 }
 
+// EditMessageWidgetData 使用此方法编辑机器人发送或通过机器人发送（对于内联机器人）的消息中小组件的数据。共享小组件的公共数据每秒最多只能更改一次。成功则返回 True
+func (bot *BotAPI) EditMessageWidgetData(config EditMessageWidgetDataConfig) (bool, error) {
+	var result bool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// EditSharedWidgetData 使用此方法编辑机器人创建的共享小组件的公共数据。共享小组件每秒最多只能编辑一次。成功则返回 True
+func (bot *BotAPI) EditSharedWidgetData(config EditSharedWidgetDataConfig) (bool, error) {
+	var result bool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // EditStory 编辑机器人之前代表托管企业帐户发布的故事。需要 can_manage_stories 业务机器人权限。返回成功的故事
 func (bot *BotAPI) EditStory(config EditStoryConfig) (Story, error) {
 	var result Story
@@ -1220,6 +1264,17 @@ func (bot *BotAPI) GetChatMemberCount(config GetChatMemberCountConfig) (int64, e
 	return result, err
 }
 
+// GetChatShareThemeBackdrops 获取可用作分享用户或聊天链接界面主题背景的背景图案列表。不需要参数。返回 ChatShareThemeBackdrops 对象
+func (bot *BotAPI) GetChatShareThemeBackdrops(config GetChatShareThemeBackdropsConfig) (ChatShareThemeBackdrops, error) {
+	var result ChatShareThemeBackdrops
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // GetCustomEmojiStickers 使用此方法可以通过标识符获取有关自定义表情符号贴纸的信息。返回 Sticker 对象的数组
 func (bot *BotAPI) GetCustomEmojiStickers(config GetCustomEmojiStickersConfig) ([]Sticker, error) {
 	var result []Sticker
@@ -1311,6 +1366,17 @@ func (bot *BotAPI) GetMyStarBalance(config GetMyStarBalanceConfig) (StarAmount, 
 // GetStarTransactions 按时间顺序返回机器人的 Telegram Star 交易。成功时，返回 StarTransactions 对象
 func (bot *BotAPI) GetStarTransactions(config GetStarTransactionsConfig) (StarTransactions, error) {
 	var result StarTransactions
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// GetUniqueGift 使用此方法按名称获取独特礼物的信息。成功时返回 UniqueGift 对象
+func (bot *BotAPI) GetUniqueGift(config GetUniqueGiftConfig) (UniqueGift, error) {
+	var result UniqueGift
 	resp, err := bot.Request(config)
 	if err != nil {
 		return result, err
@@ -1627,6 +1693,28 @@ func (bot *BotAPI) SendRichMessageDraft(config SendRichMessageDraftConfig) (bool
 	return result, err
 }
 
+// SendSharedWidget 使用此方法再次发送机器人创建的共享小组件。目前在生产环境中，小组件只能发送到私人聊天，并且发送的小组件会自动受内容保护。成功后，将返回发送的消息
+func (bot *BotAPI) SendSharedWidget(config SendSharedWidgetConfig) (Message, error) {
+	var result Message
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// SendWidget 使用此方法发送带有 HTML 小组件的消息。目前在生产环境中，小组件只能发送到私人聊天，并且发送的小组件会自动受内容保护。成功后，将返回发送的消息
+func (bot *BotAPI) SendWidget(config SendWidgetConfig) (Message, error) {
+	var result Message
+	resp, err := bot.Request(config)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
 // SetBusinessAccountBio 更改托管企业帐户的简介。需要 can_change_bio 业务机器人权限。成功则返回 True
 func (bot *BotAPI) SetBusinessAccountBio(config SetBusinessAccountBioConfig) (bool, error) {
 	var result bool
@@ -1750,6 +1838,17 @@ func (bot *BotAPI) SetMyName(config SetMyNameConfig) (bool, error) {
 
 // SetMyProfilePhoto 更改机器人的个人资料照片。成功则返回 True
 func (bot *BotAPI) SetMyProfilePhoto(config SetMyProfilePhotoConfig) (bool, error) {
+	var result bool
+	resp, err := bot.Request(config)
+	if err != nil {
+		return false, err
+	}
+	err = json.Unmarshal(resp.Result, &result)
+	return result, err
+}
+
+// SetMySettings 使用此方法更改机器人的设置，包括内联模式、隐私模式、能否被添加到群组、私人聊天中的论坛主题模式以及接收回调查询的模式。未指定的设置保持不变。成功则返回 True
+func (bot *BotAPI) SetMySettings(config SetMySettingsConfig) (bool, error) {
 	var result bool
 	resp, err := bot.Request(config)
 	if err != nil {

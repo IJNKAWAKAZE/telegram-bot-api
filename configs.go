@@ -95,6 +95,15 @@ const (
 	// UpdateTypeChatMember 是指机器人必须是聊天中的管理员并且必须明确指定
 	// 此更新在 allowed_updates 列表中以接收这些更新。
 	UpdateTypeChatMember = "chat_member"
+
+	// UpdateTypeWidgetQuery 是来自机器人发送或通过机器人发送的消息中小组件的新传入查询
+	UpdateTypeWidgetQuery = "widget_query"
+
+	// UpdateTypeSharedWidgetQuery 是来自带有共享小组件的转发消息的新传入查询
+	UpdateTypeSharedWidgetQuery = "shared_widget_query"
+
+	// UpdateTypeStoppedMessageGeneration 是用户要求机器人停止生成消息
+	UpdateTypeStoppedMessageGeneration = "stopped_message_generation"
 )
 
 // 库错误
@@ -271,7 +280,7 @@ func (CloseConfig) params() (Params, error) {
 
 // BaseChat 是所有聊天配置类型的基本类型。
 type BaseChat struct {
-	ChatID                   int64       // 必填。目标聊天或频道的 ID。
+	ChatID                   int64       // 目标聊天或频道的 ID；除作为回调查询的临时回复发送外必填。
 	ChannelUsername          string      // 可选。目标频道用户名，与 ChatID 二选一。
 	ProtectContent           bool        // 可选。为 true 时保护消息内容，防止被转发或保存。
 	ReplyToMessageID         int64       // 可选。要回复的消息 ID。
@@ -347,6 +356,8 @@ type MessageConfig struct {
 	Entities []MessageEntity
 	// DisableWebPagePreview 字段说明待补充。
 	DisableWebPagePreview bool
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config MessageConfig) params() (Params, error) {
@@ -359,6 +370,9 @@ func (config MessageConfig) params() (Params, error) {
 	params.AddBool("disable_web_page_preview", config.DisableWebPagePreview)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	err = params.AddInterface("entities", config.Entities)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -485,6 +499,8 @@ type PhotoConfig struct {
 	ParseMode string
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config PhotoConfig) params() (Params, error) {
@@ -496,6 +512,9 @@ func (config PhotoConfig) params() (Params, error) {
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	err = params.AddInterface("caption_entities", config.CaptionEntities)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -512,7 +531,7 @@ func (config PhotoConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -538,6 +557,8 @@ type AudioConfig struct {
 	Performer string
 	// Title 可选。由发送者或音频标签定义的音频标题
 	Title string
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config AudioConfig) params() (Params, error) {
@@ -552,6 +573,9 @@ func (config AudioConfig) params() (Params, error) {
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	err = params.AddInterface("caption_entities", config.CaptionEntities)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -568,7 +592,7 @@ func (config AudioConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -590,6 +614,8 @@ type DocumentConfig struct {
 	CaptionEntities []MessageEntity
 	// DisableContentTypeDetection 可选。对使用 multipart/form-data 上传的文件禁用自动服务器端内容类型检测。如果文档作为相册的一部分发送，则始终为 True
 	DisableContentTypeDetection bool
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config DocumentConfig) params() (Params, error) {
@@ -598,6 +624,9 @@ func (config DocumentConfig) params() (Params, error) {
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	params.AddBool("disable_content_type_detection", config.DisableContentTypeDetection)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -614,7 +643,7 @@ func (config DocumentConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -626,10 +655,17 @@ func (config DocumentConfig) files() []RequestFile {
 type StickerConfig struct {
 	// BaseFile 嵌入基础配置。
 	BaseFile
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config StickerConfig) params() (Params, error) {
-	return config.BaseChat.params()
+	params, err := config.BaseChat.params()
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
+
+	return params, err
 }
 
 func (config StickerConfig) method() string {
@@ -671,10 +707,8 @@ type VideoConfig struct {
 	MessageThreadID int64
 	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
 	DirectMessagesTopicID int64
-	// ReceiverUserID 接收消息的用户的标识符
-	ReceiverUserID int64
-	// CallbackQueryID 要回答的查询的唯一标识符
-	CallbackQueryID string
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 	// SupportsStreaming 可选。如果上传的视频适合流式传输，则传递 True
 	SupportsStreaming bool
 	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
@@ -700,8 +734,6 @@ func (config VideoConfig) params() (Params, error) {
 	params.AddNonEmpty("business_connection_id", config.BusinessConnectionID)
 	params.AddNonZero64("message_thread_id", config.MessageThreadID)
 	params.AddNonZero64("direct_messages_topic_id", config.DirectMessagesTopicID)
-	params.AddNonZero64("receiver_user_id", config.ReceiverUserID)
-	params.AddNonEmpty("callback_query_id", config.CallbackQueryID)
 	params.AddNonZero("duration", config.Duration)
 	params.AddNonZero("width", config.Width)
 	params.AddNonZero("height", config.Height)
@@ -720,6 +752,9 @@ func (config VideoConfig) params() (Params, error) {
 	if err == nil {
 		err = params.AddInterface("reply_parameters", config.ReplyParameters)
 	}
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -736,7 +771,7 @@ func (config VideoConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -775,10 +810,8 @@ type AnimationConfig struct {
 	MessageThreadID int64
 	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
 	DirectMessagesTopicID int64
-	// ReceiverUserID 接收消息的用户的标识符
-	ReceiverUserID int64
-	// CallbackQueryID 要回答的查询的唯一标识符
-	CallbackQueryID string
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
 	ShowCaptionAboveMedia bool
 	// HasSpoiler 可选。如果动画需要用剧透动画覆盖，则传递 True
@@ -802,8 +835,6 @@ func (config AnimationConfig) params() (Params, error) {
 	params.AddNonEmpty("business_connection_id", config.BusinessConnectionID)
 	params.AddNonZero64("message_thread_id", config.MessageThreadID)
 	params.AddNonZero64("direct_messages_topic_id", config.DirectMessagesTopicID)
-	params.AddNonZero64("receiver_user_id", config.ReceiverUserID)
-	params.AddNonEmpty("callback_query_id", config.CallbackQueryID)
 	params.AddNonZero("duration", config.Duration)
 	params.AddNonZero("width", config.Width)
 	params.AddNonZero("height", config.Height)
@@ -819,6 +850,9 @@ func (config AnimationConfig) params() (Params, error) {
 	}
 	if err == nil {
 		err = params.AddInterface("reply_parameters", config.ReplyParameters)
+	}
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
 	}
 
 	return params, err
@@ -836,7 +870,7 @@ func (config AnimationConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -854,6 +888,8 @@ type VideoNoteConfig struct {
 	Duration int
 	// Length UTF-16 代码单元中实体的长度
 	Length int
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config VideoNoteConfig) params() (Params, error) {
@@ -861,6 +897,9 @@ func (config VideoNoteConfig) params() (Params, error) {
 
 	params.AddNonZero("duration", config.Duration)
 	params.AddNonZero("length", config.Length)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -877,7 +916,7 @@ func (config VideoNoteConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -899,6 +938,8 @@ type VoiceConfig struct {
 	CaptionEntities []MessageEntity
 	// Duration 发送者定义的视频持续时间（以秒为单位）
 	Duration int
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config VoiceConfig) params() (Params, error) {
@@ -911,6 +952,9 @@ func (config VoiceConfig) params() (Params, error) {
 	params.AddNonEmpty("caption", config.Caption)
 	params.AddNonEmpty("parse_mode", config.ParseMode)
 	err = params.AddInterface("caption_entities", config.CaptionEntities)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -927,7 +971,7 @@ func (config VoiceConfig) files() []RequestFile {
 
 	if config.Thumb != nil {
 		files = append(files, RequestFile{
-			Name: "thumb",
+			Name: "thumbnail",
 			Data: config.Thumb,
 		})
 	}
@@ -945,6 +989,8 @@ type LocationConfig struct {
 	LivePeriod           int     // 可选
 	Heading              int     // 可选
 	ProximityAlertRadius int     // 可选
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config LocationConfig) params() (Params, error) {
@@ -956,6 +1002,9 @@ func (config LocationConfig) params() (Params, error) {
 	params.AddNonZero("live_period", config.LivePeriod)
 	params.AddNonZero("heading", config.Heading)
 	params.AddNonZero("proximity_alert_radius", config.ProximityAlertRadius)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -1021,6 +1070,8 @@ type VenueConfig struct {
 	GooglePlaceID string
 	// GooglePlaceType 可选。 Google 地方信息的场地类型。 （请参阅支持的类型。）
 	GooglePlaceType string
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config VenueConfig) params() (Params, error) {
@@ -1034,6 +1085,9 @@ func (config VenueConfig) params() (Params, error) {
 	params.AddNonEmpty("foursquare_type", config.FoursquareType)
 	params.AddNonEmpty("google_place_id", config.GooglePlaceID)
 	params.AddNonEmpty("google_place_type", config.GooglePlaceType)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -1054,6 +1108,8 @@ type ContactConfig struct {
 	LastName string
 	// VCard 字段说明待补充。
 	VCard string
+	// EphemeralMessageParameters 可选。包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 }
 
 func (config ContactConfig) params() (Params, error) {
@@ -1064,6 +1120,9 @@ func (config ContactConfig) params() (Params, error) {
 
 	params.AddNonEmpty("last_name", config.LastName)
 	params.AddNonEmpty("vcard", config.VCard)
+	if err == nil {
+		err = params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters)
+	}
 
 	return params, err
 }
@@ -1870,6 +1929,8 @@ type PromoteChatMemberConfig struct {
 	CanManageTopics bool
 	// CanManageDirectMessages 可选。确实如此，如果管理员可以管理频道的直接消息并拒绝建议的帖子；仅适用于频道
 	CanManageDirectMessages bool
+	// CanSendWelcomeMessages 如果管理员可以管理聊天欢迎消息，或者对于机器人而言可以直接发送欢迎消息，则传递 True
+	CanSendWelcomeMessages bool
 }
 
 func (config PromoteChatMemberConfig) method() string {
@@ -1899,6 +1960,7 @@ func (config PromoteChatMemberConfig) params() (Params, error) {
 	params.AddBool("can_delete_stories", config.CanDeleteStories)
 	params.AddBool("can_manage_topics", config.CanManageTopics)
 	params.AddBool("can_manage_direct_messages", config.CanManageDirectMessages)
+	params.AddBool("can_send_welcome_messages", config.CanSendWelcomeMessages)
 
 	return params, nil
 }
@@ -3157,7 +3219,7 @@ func prepareInputMediaFile(inputMedia interface{}, idx int) []RequestFile {
 
 		if m.Thumb != nil && m.Thumb.NeedsUpload() {
 			files = append(files, RequestFile{
-				Name: fmt.Sprintf("file-%d", idx),
+				Name: fmt.Sprintf("file-%d-thumb", idx),
 				Data: m.Thumb,
 			})
 		}
@@ -3171,7 +3233,7 @@ func prepareInputMediaFile(inputMedia interface{}, idx int) []RequestFile {
 
 		if m.Thumb != nil && m.Thumb.NeedsUpload() {
 			files = append(files, RequestFile{
-				Name: fmt.Sprintf("file-%d", idx),
+				Name: fmt.Sprintf("file-%d-thumb", idx),
 				Data: m.Thumb,
 			})
 		}
@@ -3185,13 +3247,37 @@ func prepareInputMediaFile(inputMedia interface{}, idx int) []RequestFile {
 
 		if m.Thumb != nil && m.Thumb.NeedsUpload() {
 			files = append(files, RequestFile{
-				Name: fmt.Sprintf("file-%d", idx),
+				Name: fmt.Sprintf("file-%d-thumb", idx),
 				Data: m.Thumb,
 			})
 		}
 	}
 
 	return files
+}
+
+// inputMediaValue 返回 InputMedia 联合类型中的实际值，并将指针解引用为值类型，
+// 以便复用 prepareInputMediaParam 和 prepareInputMediaFile。
+func inputMediaValue(media InputMedia) interface{} {
+	switch m := media.Value.(type) {
+	case *InputMediaPhoto:
+		if m != nil {
+			return *m
+		}
+	case *InputMediaVideo:
+		if m != nil {
+			return *m
+		}
+	case *InputMediaAudio:
+		if m != nil {
+			return *m
+		}
+	case *InputMediaDocument:
+		if m != nil {
+			return *m
+		}
+	}
+	return media.Value
 }
 
 // prepareInputMediaForParams 为每个项目调用prepareInputMediaParam
@@ -3243,6 +3329,25 @@ func (config AnswerChatJoinRequestQueryConfig) params() (Params, error) {
 	params := make(Params)
 	params["chat_join_request_query_id"] = config.ChatJoinRequestQueryID
 	params["result"] = config.Result
+	return params, nil
+}
+
+// AnswerWidgetQueryConfig 是 answerWidgetQuery 的请求参数。使用此方法回答来自小组件的查询。必须在 15 秒内回答查询。答复只会被发送查询的小组件收到，并且不会更改小组件的数据；请使用 editMessageWidgetData 或 editSharedWidgetData 更改数据。成功则返回 True
+type AnswerWidgetQueryConfig struct {
+	// WidgetQueryID 要回答的查询的唯一标识符
+	WidgetQueryID string
+	// Data 要返回给小组件的数据，0-1024 字节
+	Data *string
+}
+
+func (config AnswerWidgetQueryConfig) method() string { return "answerWidgetQuery" }
+
+func (config AnswerWidgetQueryConfig) params() (Params, error) {
+	params := make(Params)
+	params["widget_query_id"] = config.WidgetQueryID
+	if config.Data != nil {
+		params["data"] = *config.Data
+	}
 	return params, nil
 }
 
@@ -3592,6 +3697,23 @@ func (config DeleteAllMessageReactionsConfig) params() (Params, error) {
 	return params, nil
 }
 
+// DeleteBusinessAccountGiftConfig 是 deleteBusinessAccountGift 的请求参数。删除托管企业帐户拥有的普通礼物，且不会因此获得 Telegram Stars。需要 can_convert_gifts_to_stars 业务机器人权限。只有不限量（Gift 的 total_count 字段被省略）且未退款的礼物才能删除。成功则返回 True
+type DeleteBusinessAccountGiftConfig struct {
+	// BusinessConnectionID 业务连接的唯一标识符
+	BusinessConnectionID string
+	// OwnedGiftID 应删除的普通礼物的唯一标识符
+	OwnedGiftID string
+}
+
+func (config DeleteBusinessAccountGiftConfig) method() string { return "deleteBusinessAccountGift" }
+
+func (config DeleteBusinessAccountGiftConfig) params() (Params, error) {
+	params := make(Params)
+	params["business_connection_id"] = config.BusinessConnectionID
+	params["owned_gift_id"] = config.OwnedGiftID
+	return params, nil
+}
+
 // DeleteBusinessMessagesConfig 是 deleteBusinessMessages 的请求参数。代表企业帐户删除消息。需要 can_delete_sent_messages 业务机器人权限来删除机器人本身发送的消息，或者需要 can_delete_all_messages 业务机器人权限来删除任何消息。成功则返回 True
 type DeleteBusinessMessagesConfig struct {
 	// BusinessConnectionID 代表其删除消息的业务连接的唯一标识符
@@ -3773,6 +3895,8 @@ type EditEphemeralMessageCaptionConfig struct {
 	ParseMode *string
 	// CaptionEntities 出现在标题中的特殊实体的 JSON 序列化列表，可以指定它而不是 parse_mode
 	CaptionEntities *[]MessageEntity
+	// ShowCaptionAboveMedia 如果标题必须显示在消息媒体上方，则传递 True。仅支持动画、实时照片、照片和视频消息
+	ShowCaptionAboveMedia *bool
 	// ReplyMarkup 内联键盘的 JSON 序列化对象
 	ReplyMarkup *InlineKeyboardMarkup
 }
@@ -3797,6 +3921,9 @@ func (config EditEphemeralMessageCaptionConfig) params() (Params, error) {
 			return params, err
 		}
 	}
+	if config.ShowCaptionAboveMedia != nil {
+		params["show_caption_above_media"] = strconv.FormatBool(*config.ShowCaptionAboveMedia)
+	}
 	if config.ReplyMarkup != nil {
 		if err := params.AddInterface("reply_markup", config.ReplyMarkup); err != nil {
 			return params, err
@@ -3813,7 +3940,7 @@ type EditEphemeralMessageMediaConfig struct {
 	ReceiverUserID int64
 	// EphemeralMessageID 要编辑的临时消息的标识符
 	EphemeralMessageID int64
-	// Media 消息的新媒体内容的 JSON 序列化对象。无法上传新文件；通过 file_id 使用之前上传的文件或指定 URL
+	// Media 消息的新媒体内容的 JSON 序列化对象。可以上传新文件：媒体中的待上传文件会通过 multipart/form-data 一并发送
 	Media InputMedia
 	// ReplyMarkup 内联键盘的 JSON 序列化对象
 	ReplyMarkup *InlineKeyboardMarkup
@@ -3828,7 +3955,11 @@ func (config EditEphemeralMessageMediaConfig) params() (Params, error) {
 	}
 	params["receiver_user_id"] = strconv.FormatInt(config.ReceiverUserID, 10)
 	params["ephemeral_message_id"] = strconv.FormatInt(config.EphemeralMessageID, 10)
-	if err := params.AddInterface("media", config.Media); err != nil {
+	media := config.Media
+	if prepared := prepareInputMediaParam(inputMediaValue(config.Media), 0); prepared != nil {
+		media = InputMedia{Value: prepared}
+	}
+	if err := params.AddInterface("media", media); err != nil {
 		return params, err
 	}
 	if config.ReplyMarkup != nil {
@@ -3837,6 +3968,10 @@ func (config EditEphemeralMessageMediaConfig) params() (Params, error) {
 		}
 	}
 	return params, nil
+}
+
+func (config EditEphemeralMessageMediaConfig) files() []RequestFile {
+	return prepareInputMediaFile(inputMediaValue(config.Media), 0)
 }
 
 // EditEphemeralMessageReplyMarkupConfig 是 editEphemeralMessageReplyMarkup 的请求参数。使用此方法仅编辑临时消息的回复标记。请注意，不保证用户会收到消息编辑事件，尤其是在离线状态下。成功时，返回 True
@@ -3878,12 +4013,14 @@ type EditEphemeralMessageTextConfig struct {
 	ReceiverUserID int64
 	// EphemeralMessageID 要编辑的临时消息的标识符
 	EphemeralMessageID int64
-	// Text 消息的新文本，实体解析后1-4096个字符
+	// Text 消息的新文本，实体解析后1-4096个字符；如果未指定 rich_message 则必填。为空时不发送
 	Text string
 	// ParseMode 解析消息文本中的实体的模式。有关更多详细信息，请参阅格式选项
 	ParseMode *string
 	// Entities 出现在消息文本中的特殊实体的 JSON 序列化列表，可以指定它而不是 parse_mode
 	Entities *[]MessageEntity
+	// RichMessage 消息的新富内容；如果未指定 text 则必填
+	RichMessage *InputRichMessage
 	// LinkPreviewOptions 消息的链接预览生成选项
 	LinkPreviewOptions *LinkPreviewOptions
 	// ReplyMarkup 内联键盘的 JSON 序列化对象
@@ -3899,12 +4036,19 @@ func (config EditEphemeralMessageTextConfig) params() (Params, error) {
 	}
 	params["receiver_user_id"] = strconv.FormatInt(config.ReceiverUserID, 10)
 	params["ephemeral_message_id"] = strconv.FormatInt(config.EphemeralMessageID, 10)
-	params["text"] = config.Text
+	if config.Text != "" {
+		params["text"] = config.Text
+	}
 	if config.ParseMode != nil {
 		params["parse_mode"] = *config.ParseMode
 	}
 	if config.Entities != nil {
 		if err := params.AddInterface("entities", config.Entities); err != nil {
+			return params, err
+		}
+	}
+	if config.RichMessage != nil {
+		if err := params.AddInterface("rich_message", config.RichMessage); err != nil {
 			return params, err
 		}
 	}
@@ -3999,6 +4143,66 @@ func (config EditMessageChecklistConfig) params() (Params, error) {
 		if err := params.AddInterface("reply_markup", config.ReplyMarkup); err != nil {
 			return params, err
 		}
+	}
+	return params, nil
+}
+
+// EditMessageWidgetDataConfig 是 editMessageWidgetData 的请求参数。使用此方法编辑机器人发送或通过机器人发送（对于内联机器人）的消息中小组件的数据。共享小组件的公共数据每秒最多只能更改一次。成功则返回 True
+type EditMessageWidgetDataConfig struct {
+	// ChatID 如果未指定 inline_message_id，则为必需。目标聊天的唯一标识符或目标超级群的用户名，格式为 @username
+	ChatID *ChatID
+	// MessageID 如果未指定 inline_message_id，则为必需。带有小组件的消息的标识符
+	MessageID *int64
+	// InlineMessageID 如果未指定 chat_id 和 message_id，则为必需。内联消息的标识符
+	InlineMessageID *string
+	// PublicData 小组件新的公共数据，0-1024 字节；传递空字符串以删除公共数据。如果省略，则公共数据保持不变
+	PublicData *string
+	// ChatData 小组件中特定于该消息的新数据，0-1024 字节；传递空字符串以删除数据。如果省略，则数据保持不变
+	ChatData *string
+}
+
+func (config EditMessageWidgetDataConfig) method() string { return "editMessageWidgetData" }
+
+func (config EditMessageWidgetDataConfig) params() (Params, error) {
+	params := make(Params)
+	if config.ChatID != nil {
+		if err := params.AddInterface("chat_id", config.ChatID); err != nil {
+			return params, err
+		}
+	}
+	if config.MessageID != nil {
+		params["message_id"] = strconv.FormatInt(*config.MessageID, 10)
+	}
+	if config.InlineMessageID != nil {
+		params["inline_message_id"] = *config.InlineMessageID
+	}
+	if config.PublicData != nil {
+		params["public_data"] = *config.PublicData
+	}
+	if config.ChatData != nil {
+		params["chat_data"] = *config.ChatData
+	}
+	return params, nil
+}
+
+// EditSharedWidgetDataConfig 是 editSharedWidgetData 的请求参数。使用此方法编辑机器人创建的共享小组件的公共数据。共享小组件每秒最多只能编辑一次。成功则返回 True
+type EditSharedWidgetDataConfig struct {
+	// WidgetID 共享小组件的唯一标识符
+	WidgetID string
+	// PublicData 小组件新的公共数据，0-1024 字节；传递空字符串以删除公共数据
+	PublicData string
+	// CacheTime 小组件公共数据在客户端可缓存的最长时间（秒）；5-3600。如果省略，则保留当前值，默认为 30
+	CacheTime *int64
+}
+
+func (config EditSharedWidgetDataConfig) method() string { return "editSharedWidgetData" }
+
+func (config EditSharedWidgetDataConfig) params() (Params, error) {
+	params := make(Params)
+	params["widget_id"] = config.WidgetID
+	params["public_data"] = config.PublicData
+	if config.CacheTime != nil {
+		params["cache_time"] = strconv.FormatInt(*config.CacheTime, 10)
 	}
 	return params, nil
 }
@@ -4302,6 +4506,17 @@ func (config GetChatMemberCountConfig) params() (Params, error) {
 	return params, nil
 }
 
+// GetChatShareThemeBackdropsConfig 是 getChatShareThemeBackdrops 的请求参数。使用此方法获取背景图案列表，这些背景图案可用作分享用户或聊天链接界面主题的背景。不需要参数。返回 ChatShareThemeBackdrops 对象
+type GetChatShareThemeBackdropsConfig struct {
+}
+
+func (config GetChatShareThemeBackdropsConfig) method() string { return "getChatShareThemeBackdrops" }
+
+func (config GetChatShareThemeBackdropsConfig) params() (Params, error) {
+	params := make(Params)
+	return params, nil
+}
+
 // GetCustomEmojiStickersConfig 是 getCustomEmojiStickers 的请求参数。使用此方法可以通过标识符获取有关自定义表情符号贴纸的信息。返回 Sticker 对象的数组
 type GetCustomEmojiStickersConfig struct {
 	// CustomEmojiIds 自定义表情符号标识符的 JSON 序列化列表。最多可以指定 200 个自定义表情符号标识符
@@ -4434,6 +4649,20 @@ func (config GetStarTransactionsConfig) params() (Params, error) {
 	if config.Limit != nil {
 		params["limit"] = strconv.FormatInt(*config.Limit, 10)
 	}
+	return params, nil
+}
+
+// GetUniqueGiftConfig 是 getUniqueGift 的请求参数。使用此方法按名称获取独特礼物的信息。成功时返回 UniqueGift 对象
+type GetUniqueGiftConfig struct {
+	// Name 礼物的唯一名称
+	Name string
+}
+
+func (config GetUniqueGiftConfig) method() string { return "getUniqueGift" }
+
+func (config GetUniqueGiftConfig) params() (Params, error) {
+	params := make(Params)
+	params["name"] = config.Name
 	return params, nil
 }
 
@@ -5046,16 +5275,14 @@ func (config SendGiftConfig) params() (Params, error) {
 type SendLivePhotoConfig struct {
 	// BusinessConnectionID 将代表其发送消息的业务连接的唯一标识符
 	BusinessConnectionID *string
-	// ChatID 目标聊天的唯一标识符或目标频道的用户名（格式为@channelusername）
+	// ChatID 目标聊天的唯一标识符或目标机器人、超级群或频道的用户名，格式为 @username；除非消息作为对回调查询的临时回复发送，否则必填。零值（Value 为 nil）时不发送
 	ChatID ChatID
 	// MessageThreadID 论坛目标消息线程（主题）的唯一标识符；仅适用于论坛超级群和机器人的私人聊天（仅启用论坛主题模式）
 	MessageThreadID *int64
 	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
 	DirectMessagesTopicID *int64
-	// ReceiverUserID 对于传出的临时消息，将接收该消息的用户的唯一标识符；仅适用于群组和超级群组聊天。不保证用户一定会收到该消息，尤其是在离线状态下。有关更多详细信息，请参阅临时消息发送
-	ReceiverUserID *int64
-	// CallbackQueryID 对于传出的临时消息，触发消息的回调查询的标识符（如果有）
-	CallbackQueryID *string
+	// EphemeralMessageParameters 包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 	// LivePhoto 实时照片视频发送。视频时长不得超过 10 秒，大小不得超过 10 MB。将 file_id 作为字符串传递，以发送 Telegram 服务器上存在的视频（推荐）或使用 multipart/form-data 上传新视频。有关发送文件的更多信息»。目前不支持通过 URL 发送实时照片
 	LivePhoto RequestFileData
 	// Photo 要发送的静态照片。将 file_id 作为字符串传递，以发送 Telegram 服务器上存在的照片（推荐）或使用 multipart/form-data 上传新视频。有关发送文件的更多信息»。目前不支持通过 URL 发送实时照片
@@ -5093,8 +5320,10 @@ func (config SendLivePhotoConfig) params() (Params, error) {
 	if config.BusinessConnectionID != nil {
 		params["business_connection_id"] = *config.BusinessConnectionID
 	}
-	if err := params.AddInterface("chat_id", config.ChatID); err != nil {
-		return params, err
+	if config.ChatID.Value != nil {
+		if err := params.AddInterface("chat_id", config.ChatID); err != nil {
+			return params, err
+		}
 	}
 	if config.MessageThreadID != nil {
 		params["message_thread_id"] = strconv.FormatInt(*config.MessageThreadID, 10)
@@ -5102,11 +5331,10 @@ func (config SendLivePhotoConfig) params() (Params, error) {
 	if config.DirectMessagesTopicID != nil {
 		params["direct_messages_topic_id"] = strconv.FormatInt(*config.DirectMessagesTopicID, 10)
 	}
-	if config.ReceiverUserID != nil {
-		params["receiver_user_id"] = strconv.FormatInt(*config.ReceiverUserID, 10)
-	}
-	if config.CallbackQueryID != nil {
-		params["callback_query_id"] = *config.CallbackQueryID
+	if config.EphemeralMessageParameters != nil {
+		if err := params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters); err != nil {
+			return params, err
+		}
 	}
 	if config.Caption != nil {
 		params["caption"] = *config.Caption
@@ -5180,6 +5408,10 @@ type SendMessageDraftConfig struct {
 	ParseMode *string
 	// Entities 出现在消息文本中的特殊实体的 JSON 序列化列表，可以指定它而不是 parse_mode
 	Entities *[]MessageEntity
+	// CanStop 传递 True 以向用户显示停止后续草稿的按钮。用户按下按钮后，机器人将收到“stopped_message_generation”更新
+	CanStop *bool
+	// KeepOnStop 传递 True 以在按下按钮时将草稿保留在聊天中。草稿仍会在短时间后或机器人发送消息时消失。要完整保留部分草稿，机器人应将其作为新消息发送
+	KeepOnStop *bool
 }
 
 func (config SendMessageDraftConfig) method() string { return "sendMessageDraft" }
@@ -5201,6 +5433,12 @@ func (config SendMessageDraftConfig) params() (Params, error) {
 		if err := params.AddInterface("entities", config.Entities); err != nil {
 			return params, err
 		}
+	}
+	if config.CanStop != nil {
+		params["can_stop"] = strconv.FormatBool(*config.CanStop)
+	}
+	if config.KeepOnStop != nil {
+		params["keep_on_stop"] = strconv.FormatBool(*config.KeepOnStop)
 	}
 	return params, nil
 }
@@ -5311,12 +5549,14 @@ func (config SendPaidMediaConfig) params() (Params, error) {
 type SendRichMessageConfig struct {
 	// BusinessConnectionID 将代表其发送消息的业务连接的唯一标识符。仅当相应的用户可以发送丰富消息时，机器人才能代表企业帐户发送丰富消息
 	BusinessConnectionID *string
-	// ChatID 目标聊天的唯一标识符或目标机器人、超级群或频道的用户名，格式为 @username
+	// ChatID 目标聊天的唯一标识符或目标机器人、超级群或频道的用户名，格式为 @username；除非消息作为对回调查询的临时回复发送，否则必填。零值（Value 为 nil）时不发送
 	ChatID ChatID
 	// MessageThreadID 论坛目标消息线程（主题）的唯一标识符；仅适用于论坛超级群和机器人的私人聊天（仅启用论坛主题模式）
 	MessageThreadID *int64
 	// DirectMessagesTopicID 消息将发送到的直接消息主题的标识符；如果消息发送到直接消息聊天，则需要
 	DirectMessagesTopicID *int64
+	// EphemeralMessageParameters 包含要发送的临时消息参数的 JSON 序列化对象
+	EphemeralMessageParameters *EphemeralMessageParameters
 	// RichMessage 要发送的消息
 	RichMessage InputRichMessage
 	// DisableNotification 默默地发送消息。用户将收到无声音的通知
@@ -5342,14 +5582,21 @@ func (config SendRichMessageConfig) params() (Params, error) {
 	if config.BusinessConnectionID != nil {
 		params["business_connection_id"] = *config.BusinessConnectionID
 	}
-	if err := params.AddInterface("chat_id", config.ChatID); err != nil {
-		return params, err
+	if config.ChatID.Value != nil {
+		if err := params.AddInterface("chat_id", config.ChatID); err != nil {
+			return params, err
+		}
 	}
 	if config.MessageThreadID != nil {
 		params["message_thread_id"] = strconv.FormatInt(*config.MessageThreadID, 10)
 	}
 	if config.DirectMessagesTopicID != nil {
 		params["direct_messages_topic_id"] = strconv.FormatInt(*config.DirectMessagesTopicID, 10)
+	}
+	if config.EphemeralMessageParameters != nil {
+		if err := params.AddInterface("ephemeral_message_parameters", config.EphemeralMessageParameters); err != nil {
+			return params, err
+		}
 	}
 	if err := params.AddInterface("rich_message", config.RichMessage); err != nil {
 		return params, err
@@ -5392,8 +5639,12 @@ type SendRichMessageDraftConfig struct {
 	MessageThreadID *int64
 	// DraftID 消息草稿的唯一标识符；必须非零。对具有相同标识符的草稿的更改会以动画方式显示
 	DraftID int64
-	// RichMessage 要流式传输的部分消息。不支持直接上传新文件
+	// RichMessage 要流式传输的部分消息。不支持直接上传新文件，也不支持通过 URL 显式上传文件
 	RichMessage InputRichMessage
+	// CanStop 传递 True 以向用户显示停止后续草稿的按钮。用户按下按钮后，机器人将收到“stopped_message_generation”更新
+	CanStop *bool
+	// KeepOnStop 传递 True 以在按下按钮时将草稿保留在聊天中。草稿仍会在短时间后或机器人发送消息时消失。要完整保留部分草稿，机器人应将其作为新消息发送
+	KeepOnStop *bool
 }
 
 func (config SendRichMessageDraftConfig) method() string { return "sendRichMessageDraft" }
@@ -5407,6 +5658,207 @@ func (config SendRichMessageDraftConfig) params() (Params, error) {
 	params["draft_id"] = strconv.FormatInt(config.DraftID, 10)
 	if err := params.AddInterface("rich_message", config.RichMessage); err != nil {
 		return params, err
+	}
+	if config.CanStop != nil {
+		params["can_stop"] = strconv.FormatBool(*config.CanStop)
+	}
+	if config.KeepOnStop != nil {
+		params["keep_on_stop"] = strconv.FormatBool(*config.KeepOnStop)
+	}
+	return params, nil
+}
+
+// SendSharedWidgetConfig 是 sendSharedWidget 的请求参数。使用此方法再次发送机器人创建的共享小组件。目前在生产环境中，小组件只能发送到私人聊天，并且发送的小组件会自动受内容保护，因此无法转发。成功后，将返回发送的消息
+type SendSharedWidgetConfig struct {
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username
+	ChatID ChatID
+	// MessageThreadID 论坛目标消息线程（主题）的唯一标识符；仅适用于论坛超级群和机器人的私人聊天（仅启用论坛主题模式）
+	MessageThreadID *int64
+	// WidgetID 共享小组件的唯一标识符
+	WidgetID string
+	// ChatData 小组件中特定于该消息的数据，0-1024 字节
+	ChatData *string
+	// Caption 小组件标题，实体解析后 0-1024 个字符
+	Caption *string
+	// ParseMode 解析小组件标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode *string
+	// CaptionEntities 出现在标题中的特殊实体的 JSON 序列化列表，可以指定它而不是 parse_mode
+	CaptionEntities *[]MessageEntity
+	// ShowCaptionAboveMedia 如果标题必须显示在小组件上方，则传递 True
+	ShowCaptionAboveMedia *bool
+	// DisableNotification 默默地发送消息。用户将收到无声音的通知
+	DisableNotification *bool
+	// ProtectContent 保护已发送消息的内容不被转发和保存
+	ProtectContent *bool
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast *bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅供私人聊天
+	MessageEffectID *string
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
+	// ReplyMarkup 附加接口选项。用于内联键盘、自定义回复键盘、删除回复键盘或强制用户回复的说明的 JSON 序列化对象
+	ReplyMarkup *ReplyMarkup
+}
+
+func (config SendSharedWidgetConfig) method() string { return "sendSharedWidget" }
+
+func (config SendSharedWidgetConfig) params() (Params, error) {
+	params := make(Params)
+	if err := params.AddInterface("chat_id", config.ChatID); err != nil {
+		return params, err
+	}
+	if config.MessageThreadID != nil {
+		params["message_thread_id"] = strconv.FormatInt(*config.MessageThreadID, 10)
+	}
+	params["widget_id"] = config.WidgetID
+	if config.ChatData != nil {
+		params["chat_data"] = *config.ChatData
+	}
+	if config.Caption != nil {
+		params["caption"] = *config.Caption
+	}
+	if config.ParseMode != nil {
+		params["parse_mode"] = *config.ParseMode
+	}
+	if config.CaptionEntities != nil {
+		if err := params.AddInterface("caption_entities", config.CaptionEntities); err != nil {
+			return params, err
+		}
+	}
+	if config.ShowCaptionAboveMedia != nil {
+		params["show_caption_above_media"] = strconv.FormatBool(*config.ShowCaptionAboveMedia)
+	}
+	if config.DisableNotification != nil {
+		params["disable_notification"] = strconv.FormatBool(*config.DisableNotification)
+	}
+	if config.ProtectContent != nil {
+		params["protect_content"] = strconv.FormatBool(*config.ProtectContent)
+	}
+	if config.AllowPaidBroadcast != nil {
+		params["allow_paid_broadcast"] = strconv.FormatBool(*config.AllowPaidBroadcast)
+	}
+	if config.MessageEffectID != nil {
+		params["message_effect_id"] = *config.MessageEffectID
+	}
+	if config.ReplyParameters != nil {
+		if err := params.AddInterface("reply_parameters", config.ReplyParameters); err != nil {
+			return params, err
+		}
+	}
+	if config.ReplyMarkup != nil {
+		if err := params.AddInterface("reply_markup", config.ReplyMarkup); err != nil {
+			return params, err
+		}
+	}
+	return params, nil
+}
+
+// SendWidgetConfig 是 sendWidget 的请求参数。使用此方法发送带有 HTML 小组件的消息。目前在生产环境中，小组件只能发送到私人聊天，并且发送的小组件会自动受内容保护，因此无法转发。成功后，将返回发送的消息
+type SendWidgetConfig struct {
+	// ChatID 目标聊天的唯一标识符或目标超级群的用户名，格式为 @username
+	ChatID ChatID
+	// MessageThreadID 论坛目标消息线程（主题）的唯一标识符；仅适用于论坛超级群和机器人的私人聊天（仅启用论坛主题模式）
+	MessageThreadID *int64
+	// HTML 小组件的 HTML 代码，1-32768 字节。使用 zlib 最高压缩级别压缩后不得超过 4096 字节
+	HTML string
+	// Width 小组件的宽度（逻辑像素）；如果小组件必须占满消息气泡的整个宽度则省略。应用会将宽度限制在 200 到消息气泡最大宽度之间
+	Width *int64
+	// Height 小组件的高度（逻辑像素）；如果小组件的高度不固定则省略。应用会将高度限制在 50-600 之间
+	Height *int64
+	// PublicData 小组件的公共数据，0-1024 字节，在显示该小组件的任何地方都可用。如果小组件是共享的，则所有带有它的消息具有相同的公共数据
+	PublicData *string
+	// ChatData 小组件中特定于该消息的数据，0-1024 字节
+	ChatData *string
+	// Caption 小组件标题，实体解析后 0-1024 个字符
+	Caption *string
+	// ParseMode 解析小组件标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode *string
+	// CaptionEntities 出现在标题中的特殊实体的 JSON 序列化列表，可以指定它而不是 parse_mode
+	CaptionEntities *[]MessageEntity
+	// ShowCaptionAboveMedia 如果标题必须显示在小组件上方，则传递 True
+	ShowCaptionAboveMedia *bool
+	// AllowQueries 传递 True 以允许小组件向机器人发送查询
+	AllowQueries *bool
+	// IsShared 传递 True 以创建共享小组件，之后可以使用 sendSharedWidget 方法再次发送
+	IsShared *bool
+	// DisableNotification 默默地发送消息。用户将收到无声音的通知
+	DisableNotification *bool
+	// ProtectContent 保护已发送消息的内容不被转发和保存
+	ProtectContent *bool
+	// AllowPaidBroadcast 通过 True 允许每秒最多 1000 条消息，忽略广播限制，每条消息收取 0.1 Telegram Stars 的费用。相关星星将从机器人的余额中扣除
+	AllowPaidBroadcast *bool
+	// MessageEffectID 要添加到消息中的消息效果的唯一标识符；仅供私人聊天
+	MessageEffectID *string
+	// ReplyParameters 要回复的消息的描述
+	ReplyParameters *ReplyParameters
+	// ReplyMarkup 附加接口选项。用于内联键盘、自定义回复键盘、删除回复键盘或强制用户回复的说明的 JSON 序列化对象
+	ReplyMarkup *ReplyMarkup
+}
+
+func (config SendWidgetConfig) method() string { return "sendWidget" }
+
+func (config SendWidgetConfig) params() (Params, error) {
+	params := make(Params)
+	if err := params.AddInterface("chat_id", config.ChatID); err != nil {
+		return params, err
+	}
+	if config.MessageThreadID != nil {
+		params["message_thread_id"] = strconv.FormatInt(*config.MessageThreadID, 10)
+	}
+	params["html"] = config.HTML
+	if config.Width != nil {
+		params["width"] = strconv.FormatInt(*config.Width, 10)
+	}
+	if config.Height != nil {
+		params["height"] = strconv.FormatInt(*config.Height, 10)
+	}
+	if config.PublicData != nil {
+		params["public_data"] = *config.PublicData
+	}
+	if config.ChatData != nil {
+		params["chat_data"] = *config.ChatData
+	}
+	if config.Caption != nil {
+		params["caption"] = *config.Caption
+	}
+	if config.ParseMode != nil {
+		params["parse_mode"] = *config.ParseMode
+	}
+	if config.CaptionEntities != nil {
+		if err := params.AddInterface("caption_entities", config.CaptionEntities); err != nil {
+			return params, err
+		}
+	}
+	if config.ShowCaptionAboveMedia != nil {
+		params["show_caption_above_media"] = strconv.FormatBool(*config.ShowCaptionAboveMedia)
+	}
+	if config.AllowQueries != nil {
+		params["allow_queries"] = strconv.FormatBool(*config.AllowQueries)
+	}
+	if config.IsShared != nil {
+		params["is_shared"] = strconv.FormatBool(*config.IsShared)
+	}
+	if config.DisableNotification != nil {
+		params["disable_notification"] = strconv.FormatBool(*config.DisableNotification)
+	}
+	if config.ProtectContent != nil {
+		params["protect_content"] = strconv.FormatBool(*config.ProtectContent)
+	}
+	if config.AllowPaidBroadcast != nil {
+		params["allow_paid_broadcast"] = strconv.FormatBool(*config.AllowPaidBroadcast)
+	}
+	if config.MessageEffectID != nil {
+		params["message_effect_id"] = *config.MessageEffectID
+	}
+	if config.ReplyParameters != nil {
+		if err := params.AddInterface("reply_parameters", config.ReplyParameters); err != nil {
+			return params, err
+		}
+	}
+	if config.ReplyMarkup != nil {
+		if err := params.AddInterface("reply_markup", config.ReplyMarkup); err != nil {
+			return params, err
+		}
 	}
 	return params, nil
 }
@@ -5651,6 +6103,92 @@ func (config SetMyProfilePhotoConfig) params() (Params, error) {
 	params := make(Params)
 	if err := params.AddInterface("photo", config.Photo); err != nil {
 		return params, err
+	}
+	return params, nil
+}
+
+// SetMySettingsConfig 是 setMySettings 的请求参数。使用此方法更改机器人的设置。未指定的设置保持不变。成功则返回 True
+type SetMySettingsConfig struct {
+	// SupportsInlineQueries 传递 True 以为机器人启用内联模式，传递 False 以禁用
+	SupportsInlineQueries *bool
+	// InlineQueryPlaceholder 内联查询的新占位符，显示在输入字段中机器人用户名之后。传递空字符串以使用默认占位符
+	InlineQueryPlaceholder *string
+	// NeedsInlineQueryLocation 传递 True 以在每次内联查询时请求用户的位置，传递 False 以停止请求
+	NeedsInlineQueryLocation *bool
+	// InlineFeedbackShareDenominator 机器人接收的所选内联结果份额的分母；机器人每 inline_feedback_share_denominator 个所选结果接收 1 个。必须是 1、10、100 或 1000 之一。传递 0 以停止接收所选内联结果
+	InlineFeedbackShareDenominator *int64
+	// CanJoinGroups 传递 True 以允许将机器人添加到群组，传递 False 以禁止
+	CanJoinGroups *bool
+	// CanReadAllGroupMessages 传递 True 以为机器人禁用隐私模式，传递 False 以启用
+	CanReadAllGroupMessages *bool
+	// CanConnectToBusiness 传递 True 以允许将机器人连接到用户帐户来管理它们，传递 False 以禁止
+	CanConnectToBusiness *bool
+	// CanManageBots 传递 True 以允许创建由该机器人控制的其他机器人，传递 False 以禁止
+	CanManageBots *bool
+	// SupportsGuestQueries 传递 True 以允许机器人接收来自其不是成员的聊天的访客查询，传递 False 以禁止
+	SupportsGuestQueries *bool
+	// SupportsJoinRequestQueries 传递 True 以允许机器人被分配处理加入请求查询，传递 False 以禁止
+	SupportsJoinRequestQueries *bool
+	// HasTopicsEnabled 传递 True 以在与机器人的私人聊天中启用论坛主题模式，传递 False 以禁用
+	HasTopicsEnabled *bool
+	// AllowsUsersToCreateTopics 传递 True 以允许用户在与机器人的私人聊天中创建和删除主题，传递 False 以禁止
+	AllowsUsersToCreateTopics *bool
+	// HasTopicSidebar 传递 True 以在侧边栏中显示与机器人私人聊天中的主题，传递 False 以停止在侧边栏中显示
+	HasTopicSidebar *bool
+	// CanCommunicateWithBots 传递 True 以允许机器人在群组、私人聊天中以及通过企业帐户与其他机器人通信，传递 False 以禁止
+	CanCommunicateWithBots *bool
+	// CallbackQueryMode 机器人接收来自其所发消息中按钮的回调查询的模式。必须是“default”（始终使用 message 字段，如果机器人无法访问该消息，则其中为 InaccessibleMessage）、“auto”（如果机器人无法访问该消息，则使用 inline_message_id 字段代替 message 字段；如果消息刚被删除，message 字段仍可能包含不可访问的消息）或“inline”（始终使用 inline_message_id 字段代替 message 字段）之一；对应 JSON 协议字面量依次为 `default`、`auto`、`inline`
+	CallbackQueryMode *string
+}
+
+func (config SetMySettingsConfig) method() string { return "setMySettings" }
+
+func (config SetMySettingsConfig) params() (Params, error) {
+	params := make(Params)
+	if config.SupportsInlineQueries != nil {
+		params["supports_inline_queries"] = strconv.FormatBool(*config.SupportsInlineQueries)
+	}
+	if config.InlineQueryPlaceholder != nil {
+		params["inline_query_placeholder"] = *config.InlineQueryPlaceholder
+	}
+	if config.NeedsInlineQueryLocation != nil {
+		params["needs_inline_query_location"] = strconv.FormatBool(*config.NeedsInlineQueryLocation)
+	}
+	if config.InlineFeedbackShareDenominator != nil {
+		params["inline_feedback_share_denominator"] = strconv.FormatInt(*config.InlineFeedbackShareDenominator, 10)
+	}
+	if config.CanJoinGroups != nil {
+		params["can_join_groups"] = strconv.FormatBool(*config.CanJoinGroups)
+	}
+	if config.CanReadAllGroupMessages != nil {
+		params["can_read_all_group_messages"] = strconv.FormatBool(*config.CanReadAllGroupMessages)
+	}
+	if config.CanConnectToBusiness != nil {
+		params["can_connect_to_business"] = strconv.FormatBool(*config.CanConnectToBusiness)
+	}
+	if config.CanManageBots != nil {
+		params["can_manage_bots"] = strconv.FormatBool(*config.CanManageBots)
+	}
+	if config.SupportsGuestQueries != nil {
+		params["supports_guest_queries"] = strconv.FormatBool(*config.SupportsGuestQueries)
+	}
+	if config.SupportsJoinRequestQueries != nil {
+		params["supports_join_request_queries"] = strconv.FormatBool(*config.SupportsJoinRequestQueries)
+	}
+	if config.HasTopicsEnabled != nil {
+		params["has_topics_enabled"] = strconv.FormatBool(*config.HasTopicsEnabled)
+	}
+	if config.AllowsUsersToCreateTopics != nil {
+		params["allows_users_to_create_topics"] = strconv.FormatBool(*config.AllowsUsersToCreateTopics)
+	}
+	if config.HasTopicSidebar != nil {
+		params["has_topic_sidebar"] = strconv.FormatBool(*config.HasTopicSidebar)
+	}
+	if config.CanCommunicateWithBots != nil {
+		params["can_communicate_with_bots"] = strconv.FormatBool(*config.CanCommunicateWithBots)
+	}
+	if config.CallbackQueryMode != nil {
+		params["callback_query_mode"] = *config.CallbackQueryMode
 	}
 	return params, nil
 }
@@ -5957,6 +6495,10 @@ type VerifyChatConfig struct {
 	ChatID ChatID
 	// CustomDescription 用于验证的自定义描述； 0-70 个字符。如果不允许组织提供自定义验证描述，则必须为空
 	CustomDescription *string
+	// CustomDescriptionParseMode 解析自定义描述中实体的模式。有关更多详细信息，请参阅格式选项。仅支持“text_link”实体
+	CustomDescriptionParseMode *string
+	// CustomDescriptionEntities 出现在自定义描述中的特殊实体的 JSON 序列化列表，可以指定它而不是 custom_description_parse_mode。仅支持“text_link”实体
+	CustomDescriptionEntities *[]MessageEntity
 }
 
 func (config VerifyChatConfig) method() string { return "verifyChat" }
@@ -5969,6 +6511,14 @@ func (config VerifyChatConfig) params() (Params, error) {
 	if config.CustomDescription != nil {
 		params["custom_description"] = *config.CustomDescription
 	}
+	if config.CustomDescriptionParseMode != nil {
+		params["custom_description_parse_mode"] = *config.CustomDescriptionParseMode
+	}
+	if config.CustomDescriptionEntities != nil {
+		if err := params.AddInterface("custom_description_entities", config.CustomDescriptionEntities); err != nil {
+			return params, err
+		}
+	}
 	return params, nil
 }
 
@@ -5978,6 +6528,10 @@ type VerifyUserConfig struct {
 	UserID int64
 	// CustomDescription 用于验证的自定义描述； 0-70 个字符。如果不允许组织提供自定义验证描述，则必须为空
 	CustomDescription *string
+	// CustomDescriptionParseMode 解析自定义描述中实体的模式。有关更多详细信息，请参阅格式选项。仅支持“text_link”实体
+	CustomDescriptionParseMode *string
+	// CustomDescriptionEntities 出现在自定义描述中的特殊实体的 JSON 序列化列表，可以指定它而不是 custom_description_parse_mode。仅支持“text_link”实体
+	CustomDescriptionEntities *[]MessageEntity
 }
 
 func (config VerifyUserConfig) method() string { return "verifyUser" }
@@ -5987,6 +6541,14 @@ func (config VerifyUserConfig) params() (Params, error) {
 	params["user_id"] = strconv.FormatInt(config.UserID, 10)
 	if config.CustomDescription != nil {
 		params["custom_description"] = *config.CustomDescription
+	}
+	if config.CustomDescriptionParseMode != nil {
+		params["custom_description_parse_mode"] = *config.CustomDescriptionParseMode
+	}
+	if config.CustomDescriptionEntities != nil {
+		if err := params.AddInterface("custom_description_entities", config.CustomDescriptionEntities); err != nil {
+			return params, err
+		}
 	}
 	return params, nil
 }

@@ -62,6 +62,10 @@ type Update struct {
 	ChosenInlineResult *ChosenInlineResult `json:"chosen_inline_result,omitempty"`
 	// CallbackQuery 可选。新传入回调查询
 	CallbackQuery *CallbackQuery `json:"callback_query,omitempty"`
+	// WidgetQuery 可选。来自机器人发送或通过机器人发送的消息中的小组件的新传入查询
+	WidgetQuery *WidgetQuery `json:"widget_query,omitempty"`
+	// SharedWidgetQuery 可选。来自带有共享小组件的转发消息的新传入查询
+	SharedWidgetQuery *SharedWidgetQuery `json:"shared_widget_query,omitempty"`
 	// ShippingQuery 可选。新的传入运输查询。仅适用于灵活价格的发票
 	ShippingQuery *ShippingQuery `json:"shipping_query,omitempty"`
 	// PreCheckoutQuery 可选。新传入的预结账查询。包含有关结帐的完整信息
@@ -99,6 +103,8 @@ type Update struct {
 	ManagedBot *ManagedBotUpdated `json:"managed_bot,omitempty"`
 	// Subscription 可选。用户付费订阅已更改
 	Subscription *BotSubscriptionUpdated `json:"subscription,omitempty"`
+	// StoppedMessageGeneration 可选。用户要求机器人停止生成消息
+	StoppedMessageGeneration *MessageGenerationStopped `json:"stopped_message_generation,omitempty"`
 }
 
 // SentFrom 返回发送更新的用户。如果 Telegram 未在更新对象中提供用户信息，则返回 nil。
@@ -116,6 +122,10 @@ func (u *Update) SentFrom() *User {
 		return u.ChosenInlineResult.From
 	case u.CallbackQuery != nil:
 		return u.CallbackQuery.From
+	case u.WidgetQuery != nil:
+		return u.WidgetQuery.From
+	case u.SharedWidgetQuery != nil:
+		return u.SharedWidgetQuery.From
 	case u.ShippingQuery != nil:
 		return u.ShippingQuery.From
 	case u.PreCheckoutQuery != nil:
@@ -148,6 +158,10 @@ func (u *Update) FromChat() *Chat {
 		return u.EditedChannelPost.Chat
 	case u.CallbackQuery != nil && u.CallbackQuery.Message != nil:
 		return u.CallbackQuery.Message.Chat
+	case u.WidgetQuery != nil && u.WidgetQuery.Chat != nil:
+		return u.WidgetQuery.Chat
+	case u.StoppedMessageGeneration != nil:
+		return &u.StoppedMessageGeneration.Chat
 	default:
 		return nil
 	}
@@ -213,6 +227,47 @@ func (ch UpdatesChannel) Clear() {
 	}
 }
 
+// BotFullInfo 该对象包含机器人自身的完整信息，由 getMe 返回
+type BotFullInfo struct {
+	// ID 该机器人的唯一标识符。该数字可能具有超过 32 个有效位，并且某些编程语言在解释它时可能存在困难/静默错误。但它最多有 52 个有效位，因此 64
+	// 位整数或双精度浮点类型可以安全地存储该标识符
+	ID int64 `json:"id"`
+	// IsBot 始终为 True
+	IsBot bool `json:"is_bot"`
+	// FirstName 机器人的名字
+	FirstName string `json:"first_name"`
+	// UserName 可选。机器人的用户名
+	UserName string `json:"username,omitempty"`
+	// ActiveUsernames 可选。如果非空，则为机器人所有活跃用户名的列表
+	ActiveUsernames []string `json:"active_usernames,omitempty"`
+	// CanJoinGroups 当机器人可以被添加到群组
+	CanJoinGroups bool `json:"can_join_groups"`
+	// CanReadAllGroupMessages 当机器人禁用了隐私模式
+	CanReadAllGroupMessages bool `json:"can_read_all_group_messages"`
+	// SupportsGuestQueries 当机器人支持来自其不是成员的聊天的访客查询
+	SupportsGuestQueries bool `json:"supports_guest_queries"`
+	// SupportsInlineQueries 当机器人支持内联查询
+	SupportsInlineQueries bool `json:"supports_inline_queries"`
+	// InlineQueryPlaceholder 可选。内联查询的占位符，显示在输入字段中机器人用户名之后；如果使用默认占位符则省略
+	InlineQueryPlaceholder string `json:"inline_query_placeholder,omitempty"`
+	// NeedsInlineQueryLocation 当机器人在每次内联查询时都请求用户的位置
+	NeedsInlineQueryLocation bool `json:"needs_inline_query_location"`
+	// CanConnectToBusiness 当机器人可以连接到用户帐户来管理它
+	CanConnectToBusiness bool `json:"can_connect_to_business"`
+	// HasMainWebApp 当机器人有一个主 Web 应用程序
+	HasMainWebApp bool `json:"has_main_web_app"`
+	// HasTopicsEnabled 当机器人在私人聊天中启用了论坛主题模式
+	HasTopicsEnabled bool `json:"has_topics_enabled"`
+	// AllowsUsersToCreateTopics 当机器人允许用户在私人聊天中创建和删除主题
+	AllowsUsersToCreateTopics bool `json:"allows_users_to_create_topics"`
+	// HasTopicSidebar 当与机器人的私人聊天中的主题显示在侧边栏中
+	HasTopicSidebar bool `json:"has_topic_sidebar"`
+	// CanManageBots 当可以创建由该机器人控制的其他机器人
+	CanManageBots bool `json:"can_manage_bots"`
+	// SupportsJoinRequestQueries 当机器人支持加入请求查询并且可以被分配来处理它们
+	SupportsJoinRequestQueries bool `json:"supports_join_request_queries"`
+}
+
 // User 该对象代表 Telegram 用户或机器人
 type User struct {
 	// ID 该用户或机器人的唯一标识符。该数字可能具有超过 32 个有效位，并且某些编程语言在解释它时可能存在困难/静默错误。但它最多有 52 个有效位，因此 64
@@ -230,28 +285,8 @@ type User struct {
 	UserName string `json:"username,omitempty"`
 	// LanguageCode 可选。用户语言的 IETF 语言标签。更多信息：https://en.wikipedia.org/wiki/IETF_language_tag
 	LanguageCode string `json:"language_code,omitempty"`
-	// CanJoinGroups 可选。确实如此，如果机器人可以被邀请加入群组。仅在 getMe 中返回
-	CanJoinGroups bool `json:"can_join_groups,omitempty"`
-	// CanReadAllGroupMessages 可选。确实如此，如果机器人禁用隐私模式。仅在 getMe 中返回
-	CanReadAllGroupMessages bool `json:"can_read_all_group_messages,omitempty"`
-	// SupportsInlineQueries 可选。确实如此，如果机器人支持内联查询。仅在 getMe 中返回
-	SupportsInlineQueries bool `json:"supports_inline_queries,omitempty"`
-	// SupportsGuestQueries 可选。确实，如果机器人支持来自聊天的访客查询，则它不是其中的成员。仅在 getMe 中返回
-	SupportsGuestQueries bool `json:"supports_guest_queries,omitempty"`
 	// AddedToAttachmentMenu 可选。当该用户将机器人添加到附件菜单
 	AddedToAttachmentMenu bool `json:"added_to_attachment_menu,omitempty"`
-	// CanConnectToBusiness 可选。确实如此，如果机器人可以连接到用户帐户来管理它。仅在 getMe 中返回
-	CanConnectToBusiness bool `json:"can_connect_to_business,omitempty"`
-	// HasMainWebApp 可选。确实如此，如果机器人有一个主 Web 应用程序。仅在 getMe 中返回
-	HasMainWebApp bool `json:"has_main_web_app,omitempty"`
-	// HasTopicsEnabled 可选。确实如此，如果机器人在私人聊天中启用了论坛主题模式。仅在 getMe 中返回
-	HasTopicsEnabled bool `json:"has_topics_enabled,omitempty"`
-	// AllowsUsersToCreateTopics 可选。确实如此，如果机器人允许用户在私人聊天中创建和删除主题。仅在 getMe 中返回
-	AllowsUsersToCreateTopics bool `json:"allows_users_to_create_topics,omitempty"`
-	// CanManageBots 可选。确实如此，如果可以创建其他机器人来由该机器人控制的话。仅在 getMe 中返回
-	CanManageBots bool `json:"can_manage_bots,omitempty"`
-	// SupportsJoinRequestQueries 可选。确实如此，如果机器人支持加入请求查询并且可以被分配来处理它们。仅在 getMe 中返回
-	SupportsJoinRequestQueries bool `json:"supports_join_request_queries,omitempty"`
 }
 
 // String 显示用户的简单文本版本。
@@ -465,6 +500,8 @@ type Message struct {
 	VideoNote *VideoNote `json:"video_note,omitempty"`
 	// Voice 可选。 Message是语音消息，有关文件的信息
 	Voice *Voice `json:"voice,omitempty"`
+	// Widget 可选。消息是 HTML 小组件，有关小组件的信息
+	Widget *Widget `json:"widget,omitempty"`
 	// Caption 可选。动画、音频、文档、付费媒体、照片、视频或语音的字幕
 	Caption string `json:"caption,omitempty"`
 	// CaptionEntities 可选。对于带有标题的消息，标题中出现的特殊实体，例如用户名、URL、机器人命令等
@@ -612,6 +649,8 @@ type Message struct {
 	ChecklistTasksAdded *ChecklistTasksAdded `json:"checklist_tasks_added,omitempty"`
 	// CommunityChatAdded 可选。服务消息：聊天已添加到社区
 	CommunityChatAdded *CommunityChatAdded `json:"community_chat_added,omitempty"`
+	// CommunityChatJoined 可选。服务消息：社区中的用户加入了聊天
+	CommunityChatJoined *CommunityChatJoined `json:"community_chat_joined,omitempty"`
 	// CommunityChatRemoved 可选。服务消息：聊天已从社区中删除
 	CommunityChatRemoved *CommunityChatRemoved `json:"community_chat_removed,omitempty"`
 	// DirectMessagePriceChanged 可选。服务消息：频道对应私信聊天中的付费消息价格发生变化
@@ -640,6 +679,8 @@ type Message struct {
 	ManagedBotCreated *ManagedBotCreated `json:"managed_bot_created,omitempty"`
 	// PaidMessagePriceChanged 可选。服务消息：聊天中付费消息的价格已更改
 	PaidMessagePriceChanged *PaidMessagePriceChanged `json:"paid_message_price_changed,omitempty"`
+	// PaidMessagesWaived 可选。服务消息：消息发送者使用了对方用户的链接，该链接允许向该用户发送消息而无需支付 Telegram Stars
+	PaidMessagesWaived *PaidMessagesWaived `json:"paid_messages_waived,omitempty"`
 	// PollOptionAdded 可选。服务消息：回答选项已添加到投票中
 	PollOptionAdded *PollOptionAdded `json:"poll_option_added,omitempty"`
 	// PollOptionDeleted 可选。服务消息：回答选项已从投票中删除
@@ -654,6 +695,8 @@ type Message struct {
 	SuggestedPostPaid *SuggestedPostPaid `json:"suggested_post_paid,omitempty"`
 	// SuggestedPostRefunded 可选。服务消息：建议帖子的付款已退还
 	SuggestedPostRefunded *SuggestedPostRefunded `json:"suggested_post_refunded,omitempty"`
+	// TonWalletTransfer 可选。服务消息：通过 TON 钱包进行的转账
+	TonWalletTransfer *TonWalletTransfer `json:"ton_wallet_transfer,omitempty"`
 	// ReplyMarkup 可选。内嵌键盘附加到消息中。 login_url 按钮表示为普通的 url 按钮
 	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 }
@@ -733,7 +776,7 @@ type MessageID struct {
 
 // MessageEntity 该对象代表文本消息中的一个特殊实体。例如，主题标签、用户名、URL 等
 type MessageEntity struct {
-	// Type 实体的类型。目前，可以是“提及”(@username)、“hashtag”(#hashtag 或 #hashtag@chatusername)、“cashtag”($USD 或 $USD@chatusername)、“bot_command”(/start@jobs_bot)、“url”(https://telegram.org)、“email”(do-not-reply@telegram.org)、“phone_number” (+1-212-555-0123)、“bold”（粗体文本）、“italic”（斜体文本）、“underline”（下划线文本）、“strikethrough”（删除线文本）、“spoiler”（剧透消息）、“blockquote”（块引用）、“expandable_blockquote”（默认折叠块引用）、“code”（等宽字符串）、“pre” （等宽块）、“text_link”（用于可点击的文本 URL）、“text_mention”（用于没有用户名的用户）、“custom_emoji”（用于内联自定义表情符号贴纸）或“date_time”（用于格式化日期和时间）
+	// Type 实体的类型。目前，可以是“提及”(@username)、“hashtag”(#hashtag 或 #hashtag@chatusername)、“cashtag”($USD 或 $USD@chatusername)、“bot_command”(/start@jobs_bot)、“url”(https://telegram.org)、“email”(do-not-reply@telegram.org)、“phone_number” (+1-212-555-0123)、“bank_card_number”（银行卡号）、“ton_address”（TON 区块链中的地址）、“bold”（粗体文本）、“italic”（斜体文本）、“underline”（下划线文本）、“strikethrough”（删除线文本）、“spoiler”（剧透消息）、“blockquote”（块引用）、“expandable_blockquote”（默认折叠块引用）、“code”（等宽字符串）、“pre” （等宽块）、“text_link”（用于可点击的文本 URL）、“text_mention”（用于没有用户名的用户）、“custom_emoji”（用于内联自定义表情符号贴纸）或“date_time”（用于格式化日期和时间）
 	Type string `json:"type"`
 	// Offset UTF-16 代码单元到实体开头的偏移量
 	Offset int `json:"offset"`
@@ -745,6 +788,12 @@ type MessageEntity struct {
 	User *User `json:"user,omitempty"`
 	// Language 可选。仅适用于“pre”，实体文本的编程语言
 	Language string `json:"language,omitempty"`
+	// CustomEmojiID 可选。仅适用于“custom_emoji”，自定义表情符号的唯一标识符。使用 getCustomEmojiStickers 获取有关贴纸的完整信息
+	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
+	// UnixTime 可选。仅适用于“date_time”，与实体关联的 Unix 时间
+	UnixTime int64 `json:"unix_time,omitempty"`
+	// DateTimeFormat 可选。仅适用于“date_time”，定义日期和时间格式的字符串
+	DateTimeFormat string `json:"date_time_format,omitempty"`
 }
 
 // ParseURL 尝试解析 MessageEntity 中包含的 URL。
@@ -839,7 +888,7 @@ type Animation struct {
 	// Duration 发送者定义的视频持续时间（以秒为单位）
 	Duration int `json:"duration"`
 	// Thumbnail 可选。发送者定义的动画缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 	// FileName 可选。发送者定义的原始动画文件名
 	FileName string `json:"file_name,omitempty"`
 	// MimeType 可选。发送者定义的文件的 MIME 类型
@@ -869,7 +918,7 @@ type Audio struct {
 	// 64 位整数或双精度浮点类型可以安全地存储该值
 	FileSize int `json:"file_size,omitempty"`
 	// Thumbnail 可选。音乐文件所属专辑封面的缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 }
 
 // Document 该对象代表一般文件（而不是照片、语音消息和音频文件）
@@ -879,7 +928,7 @@ type Document struct {
 	// FileUniqueID 该文件的唯一标识符，对于不同的机器人来说，随着时间的推移应该是相同的。不能用于下载或重复使用该文件
 	FileUniqueID string `json:"file_unique_id"`
 	// Thumbnail 可选。发件人定义的文档缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 	// FileName 可选。发件人定义的原始文件名
 	FileName string `json:"file_name,omitempty"`
 	// MimeType 可选。发送者定义的文件的 MIME 类型
@@ -902,7 +951,13 @@ type Video struct {
 	// Duration 发送者定义的视频持续时间（以秒为单位）
 	Duration int `json:"duration"`
 	// Thumbnail 可选。视频缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
+	// Cover 可选。消息中视频封面的可用尺寸
+	Cover []PhotoSize `json:"cover,omitempty"`
+	// StartTimestamp 可选。消息中视频开始播放的时间戳（秒）
+	StartTimestamp int `json:"start_timestamp,omitempty"`
+	// Qualities 可选。视频的可用画质列表
+	Qualities []VideoQuality `json:"qualities,omitempty"`
 	// FileName 可选。发件人定义的原始文件名
 	FileName string `json:"file_name,omitempty"`
 	// MimeType 可选。发送者定义的文件的 MIME 类型
@@ -923,7 +978,7 @@ type VideoNote struct {
 	// Duration 发送者定义的视频持续时间（以秒为单位）
 	Duration int `json:"duration"`
 	// Thumbnail 可选。视频缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 	// FileSize 可选。文件大小（以字节为单位）
 	FileSize int `json:"file_size,omitempty"`
 }
@@ -990,10 +1045,14 @@ type PollOption struct {
 type PollAnswer struct {
 	// PollID 唯一的投票标识符
 	PollID string `json:"poll_id"`
+	// VoterChat 可选。如果投票者是匿名的，则为更改投票答案的聊天
+	VoterChat *Chat `json:"voter_chat,omitempty"`
 	// User 可选。更改投票答案的用户（如果投票者不是匿名的）
 	User User `json:"user"`
 	// OptionIds 所选答案选项的基于 0 的标识符。如果投票被撤回，则可能为空
 	OptionIDs []int `json:"option_ids"`
+	// OptionPersistentIDs 所选答案选项的持久标识符。如果撤回了投票，则可能为空
+	OptionPersistentIDs []string `json:"option_persistent_ids"`
 }
 
 // Poll 该对象包含有关民意调查的信息
@@ -1171,6 +1230,8 @@ type WebAppInfo struct {
 type ReplyKeyboardMarkup struct {
 	// Keyboard 按钮行数组，每个按钮行由 KeyboardButton 对象数组表示
 	Keyboard [][]KeyboardButton `json:"keyboard"`
+	// IsPersistent 可选。要求客户端在常规键盘隐藏时始终显示该键盘。默认为 False，此时自定义键盘可以被隐藏并通过键盘图标打开
+	IsPersistent bool `json:"is_persistent,omitempty"`
 	// ResizeKeyboard 可选。要求客户垂直调整键盘大小以获得最佳配合（例如，如果只有两行按钮，则缩小键盘）。默认为 False，在这种情况下，
 	// 自定义键盘始终与应用程序的标准键盘具有相同的高度
 	ResizeKeyboard bool `json:"resize_keyboard,omitempty"`
@@ -1183,6 +1244,8 @@ type ReplyKeyboardMarkup struct {
 	// 如果机器人的消息是对同一聊天和论坛主题中的消息的回复，则为原始消息的发件人。示例：用户请求更改机器人的语言，机器人使用键盘回复请求以选择新语言。
 	// 组中的其他用户看不到键盘
 	Selective bool `json:"selective,omitempty"`
+	// ForceReply 可选。如果必须向用户显示回复界面，就像用户手动选择了机器人的消息并点击了“回复”一样，则传递 True
+	ForceReply bool `json:"force_reply,omitempty"`
 }
 
 // KeyboardButton 该对象代表回复键盘的一个按钮。最多只能使用除文本、icon_custom_emoji_id 和 style
@@ -1190,6 +1253,16 @@ type ReplyKeyboardMarkup struct {
 type KeyboardButton struct {
 	// Text 按钮的文本。如果除了文本、icon_custom_emoji_id 和 style 之外没有使用任何字段，则按下按钮时它将作为消息发送
 	Text string `json:"text"`
+	// IconCustomEmojiID 可选。显示在按钮文本前的自定义表情符号的唯一标识符
+	IconCustomEmojiID string `json:"icon_custom_emoji_id,omitempty"`
+	// Style 可选。按钮的样式。必须是“danger”（红色）、“success”（绿色）或“primary”（蓝色）之一。如果省略，则使用应用特定的样式
+	Style string `json:"style,omitempty"`
+	// RequestUsers 可选。如果指定，按下按钮将打开合适用户的列表，所选用户的标识符将通过“users_shared”服务消息发送给机器人。仅在私人聊天中可用
+	RequestUsers *KeyboardButtonRequestUsers `json:"request_users,omitempty"`
+	// RequestChat 可选。如果指定，按下按钮将打开合适聊天的列表，点击聊天将通过“chat_shared”服务消息将其标识符发送给机器人。仅在私人聊天中可用
+	RequestChat *KeyboardButtonRequestChat `json:"request_chat,omitempty"`
+	// RequestManagedBot 可选。如果指定，按下按钮将要求用户创建并分享一个由当前机器人管理的机器人。仅在私人聊天中可用
+	RequestManagedBot *KeyboardButtonRequestManagedBot `json:"request_managed_bot,omitempty"`
 	// RequestContact 可选。如果为 True，则按下按钮时，用户的电话号码将作为联系人发送。仅在私人聊天中可用
 	RequestContact bool `json:"request_contact,omitempty"`
 	// RequestLocation 可选。如果为 True，则按下按钮时将发送用户的当前位置。仅在私人聊天中可用
@@ -1222,6 +1295,8 @@ type ReplyKeyboardRemove struct {
 type InlineKeyboardMarkup struct {
 	// InlineKeyboard 按钮行数组，每个按钮行由 InlineKeyboardButton 对象数组表示
 	InlineKeyboard [][]InlineKeyboardButton `json:"inline_keyboard"`
+	// ForceReply 可选。如果必须向用户显示回复界面，就像用户手动选择了机器人的消息并点击了“回复”一样，则传递 True。编辑内联键盘时无法更改该字段的值
+	ForceReply bool `json:"force_reply,omitempty"`
 }
 
 // InlineKeyboardButton 该对象代表内联键盘的一个按钮。必须使用除文本、icon_custom_emoji_id 和 style
@@ -1229,6 +1304,10 @@ type InlineKeyboardMarkup struct {
 type InlineKeyboardButton struct {
 	// Text 按钮上的标签文本
 	Text string `json:"text"`
+	// IconCustomEmojiID 可选。显示在按钮文本前的自定义表情符号的唯一标识符
+	IconCustomEmojiID *string `json:"icon_custom_emoji_id,omitempty"`
+	// Style 可选。按钮的样式。必须是“danger”（红色）、“success”（绿色）或“primary”（蓝色）之一。如果省略，则使用应用特定的样式
+	Style *string `json:"style,omitempty"`
 	// URL 可选。按下按钮时要打开的 HTTP 或 tg:// URL。如果隐私设置允许，链接 tg://user?id=<user_id> 可用于通过标识符提及用户，而无需使用用户名
 	URL *string `json:"url,omitempty"`
 	// LoginURL 可选。用于自动授权用户的 HTTPS URL。可用作 Telegram 登录小部件的替代品
@@ -1245,11 +1324,17 @@ type InlineKeyboardButton struct {
 	// 在这种情况下仅插入机器人的用户名。这为用户提供了一种在同一聊天中以内联模式打开机器人的快速方法 - 适合从多个选项中进行选择。
 	// 不支持在频道中以及在频道直接消息聊天中以及代表企业帐户发送的消息
 	SwitchInlineQueryCurrentChat *string `json:"switch_inline_query_current_chat,omitempty"`
+	// SwitchInlineQueryChosenChat 可选。如果设置，按下按钮将提示用户选择指定类型的聊天之一，打开该聊天并在输入字段中插入机器人的用户名和指定的内联查询
+	SwitchInlineQueryChosenChat *SwitchInlineQueryChosenChat `json:"switch_inline_query_chosen_chat,omitempty"`
+	// CopyText 可选。将指定文本复制到剪贴板的按钮的描述
+	CopyText *CopyTextButton `json:"copy_text,omitempty"`
 	// CallbackGame 可选。用户按下按钮时将启动的游戏的描述。注意：此类按钮必须始终是第一行中的第一个按钮
 	CallbackGame *CallbackGame `json:"callback_game,omitempty"`
 	// Pay 可选。指定 True，以发送支付按钮。按钮文本中的子字符串“⭐”和“XTR”将替换为 Telegram Star 图标。注意：
 	// 此类按钮必须始终是第一行中的第一个按钮，并且只能在发票消息中使用
 	Pay bool `json:"pay,omitempty"`
+	// Disabled 可选。如果设置，则按钮被禁用且不执行任何操作
+	Disabled *DisabledButton `json:"disabled,omitempty"`
 }
 
 // LoginURL 表示内联键盘按钮的参数，用于
@@ -1298,6 +1383,110 @@ type CallbackQuery struct {
 	GameShortName string `json:"game_short_name,omitempty"`
 }
 
+// Widget 该对象描述一个 HTML 小组件
+type Widget struct {
+	// ID 可选。共享小组件的唯一标识符，可用于通过 sendSharedWidget 方法再次发送该小组件；如果小组件未共享则省略
+	ID *string `json:"id,omitempty"`
+	// Width 可选。小组件的宽度（逻辑像素）；如果小组件必须占满消息气泡的整个宽度则省略
+	Width *int64 `json:"width,omitempty"`
+	// Height 可选。小组件的高度（逻辑像素）；如果小组件的高度不固定则省略
+	Height *int64 `json:"height,omitempty"`
+	// HTML 小组件的 HTML 代码
+	HTML string `json:"html"`
+	// PublicData 可选。小组件的公共数据，在显示该小组件的任何地方都可用。所有带有同一共享小组件的消息具有相同的公共数据
+	PublicData *string `json:"public_data,omitempty"`
+	// ChatData 可选。小组件中特定于该消息的数据
+	ChatData *string `json:"chat_data,omitempty"`
+}
+
+// WidgetQueryTypeData 查询包含发给机器人的数据
+type WidgetQueryTypeData struct {
+	// Type 查询类型，始终为“data”
+	Type string `json:"type"`
+	// WalletCard 可选。发送查询的用户的 TON 钱包卡片，如果它随查询一起发送给机器人
+	WalletCard *TonWalletCard `json:"wallet_card,omitempty"`
+}
+
+// WidgetQueryTypeSignData 查询包含由发送查询的用户的 TON 钱包签名的数据。数据针对域名 bot<bot_id> 签名，其中 <bot_id> 是机器人的标识符
+type WidgetQueryTypeSignData struct {
+	// Type 查询类型，始终为“sign_data”
+	Type string `json:"type"`
+	// Wallet 签署数据的钱包
+	Wallet WidgetQueryWallet `json:"wallet"`
+	// SignData JSON 序列化的已签名数据
+	SignData string `json:"sign_data"`
+}
+
+// WidgetQueryTypeSentTransaction 查询通知机器人，发送查询的用户已从其 TON 钱包发出一笔交易
+type WidgetQueryTypeSentTransaction struct {
+	// Type 查询类型，始终为“sent_transaction”
+	Type string `json:"type"`
+	// Wallet 发出交易的钱包
+	Wallet WidgetQueryWallet `json:"wallet"`
+	// MsgHash 交易的 msg_hash 值
+	MsgHash string `json:"msg_hash"`
+}
+
+// WidgetQueryWallet 该对象描述用户的 TON 钱包，用于来自小组件的查询
+type WidgetQueryWallet struct {
+	// Address 钱包地址
+	Address string `json:"address"`
+	// Amount 钱包余额，以该加密货币的最小单位表示的十进制数
+	Amount string `json:"amount"`
+	// PublicKey 可选。十六进制编码的钱包公钥；未知时省略
+	PublicKey *string `json:"public_key,omitempty"`
+	// StateInit 可选。Base64 编码的钱包合约序列化 StateInit；当且仅当 public_key 省略时省略
+	StateInit *string `json:"state_init,omitempty"`
+}
+
+// WidgetQuery 该对象表示来自机器人发送或通过机器人发送的消息中小组件的传入查询。使用 answerWidgetQuery 回答查询。每个用户每 5 秒最多可以从机器人的所有小组件向机器人发送 5 个查询
+type WidgetQuery struct {
+	// ID 此查询的唯一标识符
+	ID string `json:"id"`
+	// From 发送者
+	From *User `json:"from"`
+	// Chat 可选。包含小组件的消息所在的聊天；如果小组件位于内联消息中则省略
+	Chat *Chat `json:"chat,omitempty"`
+	// MessageID 可选。包含小组件的消息的标识符；如果小组件位于内联消息中则省略
+	MessageID *int64 `json:"message_id,omitempty"`
+	// InlineMessageID 可选。包含小组件的内联消息的标识符
+	InlineMessageID *string `json:"inline_message_id,omitempty"`
+	// ChatInstance 全局标识符，唯一对应于发送带有小组件的消息的聊天
+	ChatInstance string `json:"chat_instance"`
+	// ChatType 可选。对于内联消息中的小组件，为消息发送到的聊天类型。可以是“sender”（与内联查询发送者的私人聊天）、“private”、“group”、“supergroup”或“channel”
+	ChatType *string `json:"chat_type,omitempty"`
+	// Type 查询类型
+	Type WidgetQueryType `json:"type"`
+	// Data 查询数据，1-64 字节
+	Data string `json:"data"`
+	// WidgetID 可选。发送查询的共享小组件的唯一标识符；如果小组件未共享则省略
+	WidgetID *string `json:"widget_id,omitempty"`
+}
+
+// SharedWidgetQuery 该对象表示来自带有机器人创建的共享小组件的转发消息的传入查询。使用 answerWidgetQuery 回答查询。每个用户每 5 秒最多可以从机器人的所有小组件向机器人发送 5 个查询
+type SharedWidgetQuery struct {
+	// ID 此查询的唯一标识符
+	ID string `json:"id"`
+	// From 发送者
+	From *User `json:"from"`
+	// Type 查询类型
+	Type WidgetQueryType `json:"type"`
+	// Data 查询数据，1-64 字节
+	Data string `json:"data"`
+	// WidgetID 发送查询的共享小组件的唯一标识符
+	WidgetID string `json:"widget_id"`
+}
+
+// MessageGenerationStopped 该对象描述用户停止消息生成的更新
+type MessageGenerationStopped struct {
+	// Chat 正在生成消息的聊天
+	Chat Chat `json:"chat"`
+	// MessageThreadID 可选。正在生成消息的消息线程的唯一标识符
+	MessageThreadID *int64 `json:"message_thread_id,omitempty"`
+	// DraftID 被停止的消息草稿的唯一标识符
+	DraftID int64 `json:"draft_id"`
+}
+
 // ForceReply 收到带有此对象的消息后，Telegram 客户端将向用户显示回复界面（就好像用户已选择机器人的消息并点击“回复”）。
 // 如果您想创建用户友好的分步界面而不牺牲隐私模式，这可能非常有用。渠道和代表用户帐户发送的消息不支持
 type ForceReply struct {
@@ -1342,6 +1531,10 @@ type ChatInviteLink struct {
 	MemberLimit int `json:"member_limit,omitempty"`
 	// PendingJoinRequestCount 可选。使用此链接创建的待处理加入请求的数量
 	PendingJoinRequestCount int `json:"pending_join_request_count,omitempty"`
+	// SubscriptionPeriod 可选。订阅在下次付款前有效的秒数
+	SubscriptionPeriod int `json:"subscription_period,omitempty"`
+	// SubscriptionPrice 可选。用户最初以及每个后续订阅周期后为成为聊天成员必须支付的 Telegram Stars 数量
+	SubscriptionPrice int `json:"subscription_price,omitempty"`
 }
 
 type ChatAdministratorRights struct {
@@ -1379,6 +1572,8 @@ type ChatAdministratorRights struct {
 	CanManageDirectMessages bool `json:"can_manage_direct_messages,omitempty"`
 	// CanManageTags 可选。确实，如果管理员可以编辑普通会员的标签；仅适用于团体和超团体。如果省略，则默认为 can_pin_messages 的值
 	CanManageTags bool `json:"can_manage_tags,omitempty"`
+	// CanSendWelcomeMessages 当管理员可以管理聊天欢迎消息，或者对于机器人而言可以直接发送欢迎消息
+	CanSendWelcomeMessages bool `json:"can_send_welcome_messages,omitempty"`
 }
 
 // ChatMember 表示聊天中的一名成员信息
@@ -1416,6 +1611,8 @@ type ChatMember struct {
 	CanRestrictMembers bool `json:"can_restrict_members,omitempty"`
 	// CanManageTags 如果管理员可以编辑普通会员的标签，则为 True；仅适用于团体和超团体
 	CanManageTags bool `json:"can_manage_tags,omitempty"`
+	// CanSendWelcomeMessages 可选。管理员。当管理员可以管理聊天欢迎消息，或者对于机器人而言可以直接发送欢迎消息
+	CanSendWelcomeMessages bool `json:"can_send_welcome_messages,omitempty"`
 	// CanPromoteMembers 如果管理员可以添加具有其自身权限子集的新管理员或直接或间接降级他们已提升的管理员（由他指定的管理员提升），则传递 True
 	CanPromoteMembers bool `json:"can_promote_members,omitempty"`
 	// CanChangeInfo 如果管理员可以更改聊天标题、照片和其他设置，则传递 True
@@ -1590,6 +1787,8 @@ type BotCommand struct {
 	Command string `json:"command"`
 	// Description 命令的描述； 1-256 个字符
 	Description string `json:"description"`
+	// IsEphemeral 可选。当该命令发送的是临时消息，只有消息发送者和机器人可以看到
+	IsEphemeral bool `json:"is_ephemeral,omitempty"`
 }
 
 // BotCommandScope 表示应用机器人命令的范围。
@@ -1650,6 +1849,10 @@ type BaseInputMedia struct {
 type InputMediaPhoto struct {
 	// BaseInputMedia 嵌入基础配置。
 	BaseInputMedia
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
+	// HasSpoiler 可选。如果媒体需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool `json:"has_spoiler,omitempty"`
 }
 
 // InputMediaVideo 代表要发送的视频
@@ -1660,7 +1863,11 @@ type InputMediaVideo struct {
 	// 该文件受服务器端支持。
 	//
 	// 可选
-	Thumb RequestFileData `json:"thumb,omitempty"`
+	Thumb RequestFileData `json:"thumbnail,omitempty"`
+	// Cover 可选。消息中视频的封面。传递 file_id 以发送 Telegram 服务器上存在的文件，或传递 HTTP URL 以从互联网获取文件
+	Cover RequestFileData `json:"cover,omitempty"`
+	// StartTimestamp 可选。消息中视频的开始时间戳
+	StartTimestamp int `json:"start_timestamp,omitempty"`
 	// Width 可选。视频宽度
 	Width int `json:"width,omitempty"`
 	// Height 可选。视频高度
@@ -1669,6 +1876,10 @@ type InputMediaVideo struct {
 	Duration int `json:"duration,omitempty"`
 	// SupportsStreaming 可选。如果上传的视频适合流式传输，则传递 True
 	SupportsStreaming bool `json:"supports_streaming,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
+	// HasSpoiler 可选。如果媒体需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool `json:"has_spoiler,omitempty"`
 }
 
 // InputMediaAnimation 表示要发送的动画文件（GIF 或 H.264/MPEG-4 AVC 无声视频）
@@ -1679,13 +1890,17 @@ type InputMediaAnimation struct {
 	// 该文件受服务器端支持。
 	//
 	// 可选
-	Thumb RequestFileData `json:"thumb,omitempty"`
+	Thumb RequestFileData `json:"thumbnail,omitempty"`
 	// Width 可选。动画宽度
 	Width int `json:"width,omitempty"`
 	// Height 可选。动画高度
 	Height int `json:"height,omitempty"`
 	// Duration 可选。动画持续时间（以秒为单位）
 	Duration int `json:"duration,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
+	// HasSpoiler 可选。如果媒体需要用剧透动画覆盖，则传递 True
+	HasSpoiler bool `json:"has_spoiler,omitempty"`
 }
 
 // InputMediaAudio 表示将被视为要发送的音乐的音频文件
@@ -1696,7 +1911,7 @@ type InputMediaAudio struct {
 	// 该文件受服务器端支持。
 	//
 	// 可选
-	Thumb RequestFileData `json:"thumb,omitempty"`
+	Thumb RequestFileData `json:"thumbnail,omitempty"`
 	// Duration 可选。音频持续时间（以秒为单位）
 	Duration int `json:"duration,omitempty"`
 	// Performer 可选。音频表演者
@@ -1713,7 +1928,7 @@ type InputMediaDocument struct {
 	// 该文件受服务器端支持。
 	//
 	// 可选
-	Thumb RequestFileData `json:"thumb,omitempty"`
+	Thumb RequestFileData `json:"thumbnail,omitempty"`
 	// DisableContentTypeDetection 可选。对使用 multipart/form-data 上传的文件禁用自动服务器端内容类型检测。
 	// 如果文档作为相册的一部分发送，则始终为 True
 	DisableContentTypeDetection bool `json:"disable_content_type_detection,omitempty"`
@@ -1729,12 +1944,14 @@ type Sticker struct {
 	Width int `json:"width"`
 	// Height 贴纸高度
 	Height int `json:"height"`
+	// Type 贴纸类型，目前为“regular”、“mask”、“custom_emoji”之一。贴纸类型与其格式无关
+	Type string `json:"type"`
 	// IsAnimated 是的，如果贴纸是动画的
 	IsAnimated bool `json:"is_animated,omitempty"`
 	// IsVideo 确实，如果贴纸是视频贴纸
 	IsVideo bool `json:"is_video,omitempty"`
 	// Thumbnail 可选。 .WEBP 或 .JPG 格式的贴纸缩略图
-	Thumbnail *PhotoSize `json:"thumb,omitempty"`
+	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 	// Emoji 可选。与贴纸相关的表情符号
 	Emoji string `json:"emoji,omitempty"`
 	// SetName 可选。贴纸所属的贴纸集名称
@@ -1745,6 +1962,8 @@ type Sticker struct {
 	MaskPosition *MaskPosition `json:"mask_position,omitempty"`
 	// CustomEmojiID 可选。对于自定义表情符号贴纸，自定义表情符号的唯一标识符
 	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
+	// NeedsRepainting 可选。当贴纸在消息中必须重新着色为文本颜色、在表情状态中重新着色为 Telegram Premium 徽章颜色、在聊天照片上重新着色为白色，或在其他位置重新着色为强调色
+	NeedsRepainting bool `json:"needs_repainting,omitempty"`
 	// FileSize 可选。文件大小（以字节为单位）
 	FileSize int `json:"file_size,omitempty"`
 }
@@ -1766,7 +1985,7 @@ type StickerSet struct {
 	// Stickers 所有套装贴纸列表
 	Stickers []Sticker `json:"stickers"`
 	// Thumbnail 可选。 .WEBP、.TGS 或 .WEBM 格式的贴纸集缩略图
-	Thumbnail *PhotoSize `json:"thumb"`
+	Thumbnail *PhotoSize `json:"thumbnail"`
 }
 
 // MaskPosition 该对象描述了默认情况下应放置遮罩的面部位置
@@ -1969,6 +2188,8 @@ type InlineQueryResultCachedPhoto struct {
 	ParseMode string `json:"parse_mode,omitempty"`
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
 	// ReplyMarkup 可选。内联键盘附加到消息
 	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 	// InputMessageContent 可选。要发送的消息内容而不是照片
@@ -2011,6 +2232,8 @@ type InlineQueryResultCachedVideo struct {
 	ParseMode string `json:"parse_mode,omitempty"`
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
 	// ReplyMarkup 可选。内联键盘附加到消息
 	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 	// InputMessageContent 可选。要发送的消息内容而不是视频
@@ -2063,15 +2286,15 @@ type InlineQueryResultArticle struct {
 	// ThumbURL 结果缩略图的 URL
 	//
 	// 可选的
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// ThumbWidth 缩略图宽度
 	//
 	// 可选的
-	ThumbWidth int `json:"thumb_width,omitempty"`
+	ThumbWidth int `json:"thumbnail_width,omitempty"`
 	// ThumbHeight 缩略图高度
 	//
 	// 可选的
-	ThumbHeight int `json:"thumb_height,omitempty"`
+	ThumbHeight int `json:"thumbnail_height,omitempty"`
 }
 
 // InlineQueryResultAudio 表示 MP3 音频文件的链接。默认情况下，该音频文件将由用户发送。或者，您可以使用
@@ -2117,11 +2340,11 @@ type InlineQueryResultContact struct {
 	// InputMessageContent 可选。要发送的消息内容而不是联系人
 	InputMessageContent interface{} `json:"input_message_content,omitempty"`
 	// ThumbURL 字段说明待补充。
-	ThumbURL string `json:"thumb_url"`
+	ThumbURL string `json:"thumbnail_url"`
 	// ThumbWidth 字段说明待补充。
-	ThumbWidth int `json:"thumb_width"`
+	ThumbWidth int `json:"thumbnail_width"`
 	// ThumbHeight 字段说明待补充。
-	ThumbHeight int `json:"thumb_height"`
+	ThumbHeight int `json:"thumbnail_height"`
 }
 
 // InlineQueryResultGame 代表一个游戏
@@ -2147,6 +2370,10 @@ type InlineQueryResultDocument struct {
 	Title string `json:"title"`
 	// Caption 可选。待发送文档的标题，实体解析后0-1024个字符
 	Caption string `json:"caption,omitempty"`
+	// ParseMode 可选。解析文档标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string `json:"parse_mode,omitempty"`
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替 parse_mode
+	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
 	// DocumentURL 文件的有效 URL
 	URL string `json:"document_url"`
 	// MimeType 文件内容的 MIME 类型，“application/pdf”或“application/zip”
@@ -2160,15 +2387,15 @@ type InlineQueryResultDocument struct {
 	// ThumbURL 文件缩略图的 URL（仅限 jpeg）
 	//
 	// 可选的
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// ThumbWidth 缩略图宽度
 	//
 	// 可选的
-	ThumbWidth int `json:"thumb_width,omitempty"`
+	ThumbWidth int `json:"thumbnail_width,omitempty"`
 	// ThumbHeight 缩略图高度
 	//
 	// 可选的
-	ThumbHeight int `json:"thumb_height,omitempty"`
+	ThumbHeight int `json:"thumbnail_height,omitempty"`
 }
 
 // InlineQueryResultGIF 是内联查询响应 GIF。
@@ -2180,7 +2407,7 @@ type InlineQueryResultGIF struct {
 	// URL 用于发送更新的 HTTPS URL。使用空字符串删除 Webhook 集成
 	URL string `json:"gif_url"`
 	// ThumbURL 结果的静态（JPEG 或 GIF）或动画（MPEG4）缩略图的 URL。
-	ThumbURL string `json:"thumb_url"`
+	ThumbURL string `json:"thumbnail_url"`
 	// Width 视频宽度
 	Width int `json:"gif_width,omitempty"`
 	// Height 视频高度
@@ -2232,15 +2459,15 @@ type InlineQueryResultLocation struct {
 	// ThumbURL 结果缩略图的 URL
 	//
 	// 可选的
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// ThumbWidth 缩略图宽度
 	//
 	// 可选的
-	ThumbWidth int `json:"thumb_width,omitempty"`
+	ThumbWidth int `json:"thumbnail_width,omitempty"`
 	// ThumbHeight 缩略图高度
 	//
 	// 可选的
-	ThumbHeight int `json:"thumb_height,omitempty"`
+	ThumbHeight int `json:"thumbnail_height,omitempty"`
 }
 
 // InlineQueryResultMPEG4GIF 是内联查询响应 MPEG4 GIF。
@@ -2258,7 +2485,7 @@ type InlineQueryResultMPEG4GIF struct {
 	// Duration 音频持续时间（以秒为单位）
 	Duration int `json:"mpeg4_duration,omitempty"`
 	// ThumbURL 结果的静态（JPEG 或 GIF）或动画（MPEG4）缩略图的 URL。
-	ThumbURL string `json:"thumb_url"`
+	ThumbURL string `json:"thumbnail_url"`
 	// Title 曲目名称
 	Title string `json:"title,omitempty"`
 	// Caption 新的媒体标题，实体解析后为 0-1024 个字符。如果未指定，则保留原始标题
@@ -2293,7 +2520,7 @@ type InlineQueryResultPhoto struct {
 	// ThumbURL 照片缩略图的 URL。
 	//
 	// 可选
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// Title 可选。结果的标题
 	Title string `json:"title,omitempty"`
 	// Description 可选。结果的简短描述
@@ -2306,6 +2533,8 @@ type InlineQueryResultPhoto struct {
 	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替parse_mode
 	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
 	// InputMessageContent 可选。要发送的消息内容而不是照片
 	InputMessageContent interface{} `json:"input_message_content,omitempty"`
 }
@@ -2341,15 +2570,15 @@ type InlineQueryResultVenue struct {
 	// ThumbURL 结果缩略图的 URL
 	//
 	// 可选的
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// ThumbWidth 缩略图宽度
 	//
 	// 可选的
-	ThumbWidth int `json:"thumb_width,omitempty"`
+	ThumbWidth int `json:"thumbnail_width,omitempty"`
 	// ThumbHeight 缩略图高度
 	//
 	// 可选的
-	ThumbHeight int `json:"thumb_height,omitempty"`
+	ThumbHeight int `json:"thumbnail_height,omitempty"`
 }
 
 // InlineQueryResultVideo 表示指向包含嵌入式视频播放器或视频文件的页面的链接。默认情况下，用户将发送带有可选标题的视频文件。或者，您可以使用
@@ -2365,11 +2594,17 @@ type InlineQueryResultVideo struct {
 	MimeType string `json:"mime_type"`
 	//ThumbURL 视频缩略图的 URL（仅限 jpeg）
 	//可选的
-	ThumbURL string `json:"thumb_url,omitempty"`
+	ThumbURL string `json:"thumbnail_url,omitempty"`
 	// Title 结果的标题
 	Title string `json:"title"`
 	// Caption 可选。待发送视频的标题，实体解析后0-1024个字符
 	Caption string `json:"caption,omitempty"`
+	// ParseMode 可选。解析视频标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode string `json:"parse_mode,omitempty"`
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替 parse_mode
+	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在消息媒体上方，则传递 True
+	ShowCaptionAboveMedia bool `json:"show_caption_above_media,omitempty"`
 	// VideoWidth 可选。视频宽度
 	Width int `json:"video_width,omitempty"`
 	// VideoHeight 可选。视频高度
@@ -2444,6 +2679,8 @@ type InputTextMessageContent struct {
 	ParseMode string `json:"parse_mode,omitempty"`
 	// Entities 可选。消息文本中出现的特殊实体列表，可以指定它来代替 parse_mode
 	Entities []MessageEntity `json:"entities,omitempty"`
+	// LinkPreviewOptions 可选。消息的链接预览生成选项
+	LinkPreviewOptions *LinkPreviewOptions `json:"link_preview_options,omitempty"`
 	// DisableWebPagePreview 禁用已发送消息中链接的链接预览
 	//
 	// 可选的
@@ -2615,6 +2852,12 @@ type SuccessfulPayment struct {
 	TotalAmount int `json:"total_amount"`
 	// InvoicePayload 机器人指定的发票有效负载
 	InvoicePayload string `json:"invoice_payload"`
+	// SubscriptionExpirationDate 可选。订阅的到期日期（Unix 时间）；仅适用于定期付款
+	SubscriptionExpirationDate int64 `json:"subscription_expiration_date,omitempty"`
+	// IsRecurring 可选。当付款是订阅的定期付款
+	IsRecurring bool `json:"is_recurring,omitempty"`
+	// IsFirstRecurring 可选。当付款是订阅的第一次付款
+	IsFirstRecurring bool `json:"is_first_recurring,omitempty"`
 	// ShippingOptionID 可选。用户选择的运输选项的标识符
 	ShippingOptionID string `json:"shipping_option_id,omitempty"`
 	// OrderInfo 可选。用户提供的订单信息
@@ -2801,6 +3044,10 @@ type ChatFullInfo struct {
 	GuardBot *User `json:"guard_bot,omitempty"`
 	// Community 可选。聊天所属的社区
 	Community *Community `json:"community,omitempty"`
+	// TonWalletCard 可选。对于私人聊天，用户的 TON 钱包卡片，显示在其个人资料页面上
+	TonWalletCard *TonWalletCard `json:"ton_wallet_card,omitempty"`
+	// ShareTheme 可选。对于私人聊天、超级群和频道，分享用户或聊天链接的界面主题；如果使用默认主题则省略
+	ShareTheme *ChatShareTheme `json:"share_theme,omitempty"`
 }
 
 // InaccessibleMessage 该对象描述已删除或机器人无法访问的消息
@@ -2815,10 +3062,12 @@ type InaccessibleMessage struct {
 
 // TextQuote 该对象包含有关给定消息回复的消息的引用部分的信息
 type TextQuote struct {
-	// Text 由给定消息回复的消息引用部分的文本
+	// Text 由给定消息回复的消息引用部分的文本；如果引用选自富消息则可能为空
 	Text string `json:"text"`
 	// Entities 可选。报价中出现的特殊实体。目前，只有粗体、斜体、下划线、删除线、剧透、custom_emoji 和 date_time 实体保留在引号中
 	Entities *[]MessageEntity `json:"entities,omitempty"`
+	// RichTexts 可选。如果引用选自富消息，则为引用的富文本。只能包含纯文本、RichTextBold、RichTextItalic、RichTextUnderline、RichTextStrikethrough、RichTextSpoiler、RichTextSubscript、RichTextSuperscript、RichTextDateTime、RichTextCustomEmoji、RichTextMathematicalExpression 及它们组成的数组
+	RichTexts *[]RichText `json:"rich_texts,omitempty"`
 	// Position 原始消息中的近似引用位置（以发件人指定的 UTF-16 代码单元表示）
 	Position int64 `json:"position"`
 	// IsManual 可选。当报价是由消息发送者手动选择的。否则，报价将由服务器自动添加
@@ -2857,6 +3106,8 @@ type ExternalReplyInfo struct {
 	VideoNote *VideoNote `json:"video_note,omitempty"`
 	// Voice 可选。 Message是语音消息，有关文件的信息
 	Voice *Voice `json:"voice,omitempty"`
+	// Widget 可选。消息是 HTML 小组件，有关小组件的信息
+	Widget *Widget `json:"widget,omitempty"`
 	// HasMediaSpoiler 可选。确实，如果消息媒体被扰流动画覆盖
 	HasMediaSpoiler *bool `json:"has_media_spoiler,omitempty"`
 	// Checklist 可选。消息是一个清单
@@ -2897,12 +3148,24 @@ type ReplyParameters struct {
 	QuoteParseMode *string `json:"quote_parse_mode,omitempty"`
 	// QuoteEntities 可选。报价中出现的特殊实体的 JSON 序列化列表。可以指定它来代替 quote_parse_mode
 	QuoteEntities *[]MessageEntity `json:"quote_entities,omitempty"`
+	// QuoteRichTexts 可选。要回复的富消息中被引用部分的 JSON 序列化列表。消息中的每段被引用文本都必须按出现顺序对应一个元素。段落、标题、预格式化块、页脚或数学表达式的文本，块引用或醒目引用的文本和署名，详情块的摘要，表格的标题和每个单元格，媒体块、拼贴、幻灯片或地图标题的文本和署名，各自都是独立的被引用文本
+	QuoteRichTexts *[]RichText `json:"quote_rich_texts,omitempty"`
 	// QuotePosition 可选。原始消息中引用的位置（以 UTF-16 代码单元表示）
 	QuotePosition *int64 `json:"quote_position,omitempty"`
 	// ChecklistTaskID 可选。要回复的特定清单任务的标识符
 	ChecklistTaskID *int64 `json:"checklist_task_id,omitempty"`
 	// PollOptionID 可选。要回复的特定轮询选项的持久标识符
 	PollOptionID *string `json:"poll_option_id,omitempty"`
+}
+
+// EphemeralMessageParameters 描述要发送的临时消息的参数
+type EphemeralMessageParameters struct {
+	// ReceiverUserID 可选。将接收消息的用户的标识符；除非消息作为对回调查询的临时回复发送，否则必填。如果省略，则忽略方法的 chat_id 参数。如果与 callback_query_id 一起指定，则必须是按下按钮的用户的标识符。在不支持该参数的聊天中发送消息时必须省略
+	ReceiverUserID *int64 `json:"receiver_user_id,omitempty"`
+	// CallbackQueryID 可选。触发该消息的回调查询的标识符（如果有）。如果指定且省略 receiver_user_id，则消息将作为对回调查询的临时回复发送，并且只显示给按下按钮的用户。无法对来自频道私信聊天中消息的回调查询发送临时回复
+	CallbackQueryID *string `json:"callback_query_id,omitempty"`
+	// ReplaceCallbackQueryMessage 可选。如果临时消息必须显示在原始消息的位置，则传递 True。对于来自临时消息的回调查询必须为 False，此类消息必须使用常规的 editEphemeralMessage… 方法编辑
+	ReplaceCallbackQueryMessage *bool `json:"replace_callback_query_message,omitempty"`
 }
 
 // MessageOriginUser 该消息最初是由一位已知用户发送的
@@ -3299,6 +3562,12 @@ type CommunityChatAdded struct {
 	Community Community `json:"community"`
 }
 
+// CommunityChatJoined 描述社区中的用户加入聊天的服务消息
+type CommunityChatJoined struct {
+	// Community 用户加入聊天时所来自的社区
+	Community Community `json:"community"`
+}
+
 // ForumTopicCreated 该对象表示有关在聊天中创建的新论坛主题的服务消息
 type ForumTopicCreated struct {
 	// Name 主题名称
@@ -3363,12 +3632,30 @@ type WriteAccessAllowed struct {
 	WebAppName *string `json:"web_app_name,omitempty"`
 	// FromAttachmentMenu 可选。当在将机器人添加到附件或侧面菜单时授予访问权限
 	FromAttachmentMenu *bool `json:"from_attachment_menu,omitempty"`
+	// Inviter 可选。机器人所有者，如果访问权限是在所有者邀请用户进入与机器人的私人聊天时授予的。机器人所有者可以通过链接 https://t.me/botinvite/<bot_username> 一次邀请最多 10 个用户
+	Inviter *User `json:"inviter,omitempty"`
 }
 
 // PaidMessagePriceChanged 描述有关聊天中付费消息价格变化的服务消息
 type PaidMessagePriceChanged struct {
 	// PaidMessageStarCount 超级群聊天的非管理员用户必须为每条发送的消息支付的新 Telegram Stars 数量
 	PaidMessageStarCount int64 `json:"paid_message_star_count"`
+}
+
+// PaidMessagesWaived 描述消息发送者使用了对方用户的链接，该链接允许向该用户发送消息而无需支付 Telegram Stars 的服务消息。目前不包含任何信息
+type PaidMessagesWaived struct {
+}
+
+// TonWalletTransfer 描述通过 TON 钱包进行转账的服务消息
+type TonWalletTransfer struct {
+	// TransactionID 交易的唯一标识符；如果转账尚未发送则可能为空
+	TransactionID string `json:"transaction_id"`
+	// PeerAddress 转账对方在 TON 区块链中的地址
+	PeerAddress string `json:"peer_address"`
+	// Amount 转账的加密货币数量，以该加密货币的最小单位表示的十进制数；转出时为负数
+	Amount string `json:"amount"`
+	// Comment 可选。转账附带的备注；如果备注已加密则省略
+	Comment *string `json:"comment,omitempty"`
 }
 
 // DirectMessagePriceChanged 描述有关发送到频道聊天的直接消息的价格变化的服务消息
@@ -3635,12 +3922,112 @@ type CopyTextButton struct {
 	Text string `json:"text"`
 }
 
+// DisabledButton 该对象表示一个被禁用、不执行任何操作的按钮。目前不包含任何信息
+type DisabledButton struct {
+}
+
 // Community 代表一个社区（一组聊天）
 type Community struct {
 	// ID 该社区的唯一标识符。该数字可能具有超过 32 个有效位，并且某些编程语言在解释它时可能存在困难/静默错误。但它最多有 52 个有效位，因此有符号 64 位整数或双精度浮点类型可以安全地存储此标识符
 	ID int64 `json:"id"`
 	// Name 社区名称
 	Name string `json:"name"`
+}
+
+// TonNft 该对象表示 TON 区块链中的一个 NFT
+type TonNft struct {
+	// Address NFT 的地址
+	Address string `json:"address"`
+	// CollectionAddress 可选。NFT 所属合集的地址；未知时省略
+	CollectionAddress *string `json:"collection_address,omitempty"`
+	// Index NFT 在合集所有 NFT 中的索引，十进制数字
+	Index string `json:"index"`
+	// Name NFT 的名称
+	Name string `json:"name"`
+	// Description NFT 的描述
+	Description string `json:"description"`
+	// Attributes 可选。NFT 的属性
+	Attributes *[]TonNftAttribute `json:"attributes,omitempty"`
+	// Gift 可选。与该 NFT 对应的独特礼物
+	Gift *UniqueGift `json:"gift,omitempty"`
+}
+
+// TonNftAttribute 该对象表示 TON 区块链中 NFT 的一个属性
+type TonNftAttribute struct {
+	// TraitType 属性的特征类型
+	TraitType string `json:"trait_type"`
+	// Value 属性的值
+	Value string `json:"value"`
+}
+
+// TonWalletCardSticker 该对象描述 TON 钱包卡片上的一个贴纸
+type TonWalletCardSticker struct {
+	// Position 贴纸在卡片上的位置
+	Position AreaPosition `json:"position"`
+	// Nft 作为贴纸显示的 NFT
+	Nft TonNft `json:"nft"`
+}
+
+// TonWalletCard 该对象描述一张 TON 钱包卡片，它显示在用户的个人资料页面上，所有人可见
+type TonWalletCard struct {
+	// Address 钱包地址
+	Address string `json:"address"`
+	// Amount 钱包余额，以该加密货币的最小单位表示的十进制数
+	Amount string `json:"amount"`
+	// Stickers 放置在卡片上的贴纸
+	Stickers []TonWalletCardSticker `json:"stickers"`
+	// BackgroundNftAddress 可选。其中一个贴纸的 NFT 地址，卡片背景必须使用其颜色；如果必须使用默认背景则省略
+	BackgroundNftAddress *string `json:"background_nft_address,omitempty"`
+}
+
+// EmojiTypeEmoji 普通表情符号
+type EmojiTypeEmoji struct {
+	// Type 表情符号类型，始终为“emoji”
+	Type string `json:"type"`
+	// Emoji 表情符号
+	Emoji string `json:"emoji"`
+}
+
+// EmojiTypeCustomEmoji 自定义表情符号
+type EmojiTypeCustomEmoji struct {
+	// Type 表情符号类型，始终为“custom_emoji”
+	Type string `json:"type"`
+	// CustomEmojiID 自定义表情符号的标识符。使用 getCustomEmojiStickers 获取有关贴纸的完整信息
+	CustomEmojiID string `json:"custom_emoji_id"`
+}
+
+// ChatShareThemeEmoji 背景上放置表情符号的主题
+type ChatShareThemeEmoji struct {
+	// Type 主题类型，始终为“emoji”
+	Type string `json:"type"`
+	// Emojis 表情符号；0-6 个普通或自定义表情符号
+	Emojis []EmojiType `json:"emojis"`
+	// BackgroundBackdropID 可选。用作背景的背景图案标识符；如果使用默认背景则省略。使用 getChatShareThemeBackdrops 获取背景图案的详细信息
+	BackgroundBackdropID *int64 `json:"background_backdrop_id,omitempty"`
+}
+
+// ChatShareThemeUniqueGift 基于用户或聊天拥有的独特礼物的主题
+type ChatShareThemeUniqueGift struct {
+	// Type 主题类型，始终为“unique_gift”
+	Type string `json:"type"`
+	// Gift 礼物
+	Gift UniqueGift `json:"gift"`
+}
+
+// ChatShareThemeBackdrops 该对象包含背景图案列表，可用作分享用户或聊天链接界面主题的背景
+type ChatShareThemeBackdrops struct {
+	// Backdrops 背景图案列表
+	Backdrops []ChatShareThemeBackdrop `json:"backdrops"`
+}
+
+// ChatShareThemeBackdrop 该对象描述一个背景图案，可用作分享用户或聊天链接界面主题的背景
+type ChatShareThemeBackdrop struct {
+	// ID 背景图案的唯一标识符
+	ID int64 `json:"id"`
+	// Name 背景图案的名称
+	Name string `json:"name"`
+	// Colors 背景图案的颜色
+	Colors UniqueGiftBackdropColors `json:"colors"`
 }
 
 // ChatMemberOwner 代表拥有聊天并拥有所有管理员权限的聊天成员
@@ -3697,6 +4084,8 @@ type ChatMemberAdministrator struct {
 	CanManageDirectMessages *bool `json:"can_manage_direct_messages,omitempty"`
 	// CanManageTags 可选。确实，如果管理员可以编辑普通会员的标签；仅适用于团体和超团体。如果省略，则默认为 can_pin_messages 的值
 	CanManageTags *bool `json:"can_manage_tags,omitempty"`
+	// CanSendWelcomeMessages 当管理员可以管理聊天欢迎消息，或者对于机器人而言可以直接发送欢迎消息
+	CanSendWelcomeMessages bool `json:"can_send_welcome_messages"`
 	// CustomTitle 可选。该用户的自定义标题
 	CustomTitle *string `json:"custom_title,omitempty"`
 }
@@ -3833,8 +4222,8 @@ type UserRating struct {
 	NextLevelRating *int64 `json:"next_level_rating,omitempty"`
 }
 
-// StoryAreaPosition 描述故事中可点击区域的位置
-type StoryAreaPosition struct {
+// AreaPosition 描述故事媒体或 TON 钱包卡片上矩形区域的位置
+type AreaPosition struct {
 	// XPercentage 区域中心的横坐标，以介质宽度的百分比表示
 	XPercentage float64 `json:"x_percentage"`
 	// YPercentage 区域中心的纵坐标，以介质高度的百分比表示
@@ -3848,6 +4237,11 @@ type StoryAreaPosition struct {
 	// CornerRadiusPercentage 矩形圆角的半径，以介质宽度的百分比表示
 	CornerRadiusPercentage float64 `json:"corner_radius_percentage"`
 }
+
+// StoryAreaPosition 是 AreaPosition 的旧名称。
+//
+// Deprecated: Bot API 10.4 将 StoryAreaPosition 重命名为 AreaPosition，请改用 AreaPosition。
+type StoryAreaPosition = AreaPosition
 
 // LocationAddress 描述位置的物理地址
 type LocationAddress struct {
@@ -3916,7 +4310,7 @@ type StoryAreaTypeUniqueGift struct {
 // StoryArea 描述故事媒体上的可点击区域
 type StoryArea struct {
 	// Position 区域位置
-	Position StoryAreaPosition `json:"position"`
+	Position AreaPosition `json:"position"`
 	// Type 区域类型
 	Type StoryAreaType `json:"type"`
 }
@@ -4159,6 +4553,12 @@ type UniqueGiftInfo struct {
 	Gift UniqueGift `json:"gift"`
 	// Origin 礼物的由来。目前，“升级”为普通礼品升级的礼品，“转让”为其他用户或渠道转让的礼品，“转售”为其他用户购买的礼品，“礼品升级”为礼品发送后购买的升级，“优惠”为通过礼品购买优惠购买或出售的礼品；对应 JSON 协议字面量依次为 `upgrade`、`transfer`、`resale`、`gifted_upgrade`、`offer`
 	Origin string `json:"origin"`
+	// Text 可选。添加到礼物中的消息文本
+	Text *string `json:"text,omitempty"`
+	// Entities 可选。文本中出现的特殊实体
+	Entities *[]MessageEntity `json:"entities,omitempty"`
+	// IsPrivate 可选。当发送者和礼物文本仅向礼物接收者显示；否则每个人都能看到它们
+	IsPrivate *bool `json:"is_private,omitempty"`
 	// LastResaleCurrency 可选。对于从其他用户处购买的礼物，是支付礼物时使用的货币。目前，“XTR”（代表 Telegram Stars）或“TON”（代表 TON 克）之一
 	LastResaleCurrency *string `json:"last_resale_currency,omitempty"`
 	// LastResaleAmount 可选。对于从其他用户处购买的礼物，以 Telegram Stars 或纳克为单位支付的礼物价格
@@ -4953,6 +5353,50 @@ type RichTextReferenceLink struct {
 	ReferenceName string `json:"reference_name"`
 }
 
+// RichTextTonAddress TON 区块链中的地址
+type RichTextTonAddress struct {
+	// Type 富文本类型，始终为“ton_address”
+	Type string `json:"type"`
+	// Text 地址的文本
+	Text RichText `json:"text"`
+	// Address 地址
+	Address string `json:"address"`
+}
+
+// RichTextButton 按钮
+type RichTextButton struct {
+	// Type 富文本类型，始终为“button”
+	Type string `json:"type"`
+	// Button 按钮
+	Button RichMessageButton `json:"button"`
+}
+
+// RichMessageButton 该对象表示 RichMessage 中的一个按钮。除 text 和 style 外，必须且只能使用其中一个字段来指定按钮类型
+type RichMessageButton struct {
+	// Text 按钮的文本。只能包含纯文本、RichTextCustomEmoji 和 RichTextDateTime 实体
+	Text RichText `json:"text"`
+	// Style 可选。按钮的样式。必须是“danger”、“success”、“primary”或“link”（按钮显示为无边框的普通链接）之一。应用可能会根据样式使用特定于主题的按钮背景色和文字颜色。“link”样式仅允许用于回调按钮
+	Style *string `json:"style,omitempty"`
+	// URL 可选。按下按钮时要打开的 HTTP 或 tg:// URL。如果隐私设置允许，链接 tg://user?id=<user_id> 可用于通过标识符提及用户，而无需使用用户名
+	URL *string `json:"url,omitempty"`
+	// CallbackData 可选。按下按钮时要在回调查询中发送给机器人的数据，1-64 字节
+	CallbackData *string `json:"callback_data,omitempty"`
+	// WebApp 可选。用户按下按钮时将启动的 Web 应用程序的描述。Web 应用程序将能够使用 answerWebAppQuery 方法代表用户发送任意消息。仅在用户与机器人之间的私人聊天中可用。不支持代表企业帐户发送的消息
+	WebApp *WebAppInfo `json:"web_app,omitempty"`
+	// LoginURL 可选。用于自动授权用户的 HTTPS URL。可用作 Telegram 登录小部件的替代品。不支持临时消息
+	LoginURL *LoginURL `json:"login_url,omitempty"`
+	// SwitchInlineQuery 可选。如果设置，按下按钮将提示用户选择其中一个聊天，打开该聊天并在输入字段中插入机器人的用户名和指定的内联查询。可能为空，此时仅插入机器人的用户名。不支持在频道私信聊天中以及代表企业帐户发送的消息
+	SwitchInlineQuery *string `json:"switch_inline_query,omitempty"`
+	// SwitchInlineQueryCurrentChat 可选。如果设置，按下按钮将在当前聊天的输入字段中插入机器人的用户名和指定的内联查询。可能为空，此时仅插入机器人的用户名。不支持在频道中、频道私信聊天中以及代表企业帐户发送的消息
+	SwitchInlineQueryCurrentChat *string `json:"switch_inline_query_current_chat,omitempty"`
+	// SwitchInlineQueryChosenChat 可选。如果设置，按下按钮将提示用户选择指定类型的聊天之一，打开该聊天并在输入字段中插入机器人的用户名和指定的内联查询。不支持在频道私信聊天中以及代表企业帐户发送的消息
+	SwitchInlineQueryChosenChat *SwitchInlineQueryChosenChat `json:"switch_inline_query_chosen_chat,omitempty"`
+	// CopyText 可选。将指定文本复制到剪贴板的按钮
+	CopyText *CopyTextButton `json:"copy_text,omitempty"`
+	// Disabled 可选。如果设置，则按钮被禁用且不执行任何操作
+	Disabled *DisabledButton `json:"disabled,omitempty"`
+}
+
 // RichBlockCaption 格式丰富的块的标题
 type RichBlockCaption struct {
 	// Text 块标题
@@ -5069,6 +5513,16 @@ type RichBlockBlockQuotation struct {
 	Credit *RichText `json:"credit,omitempty"`
 }
 
+// RichBlockExpandableBlockQuotation 可展开或折叠的块引用，对应于带有自定义属性“expandable”的 HTML 标签 <blockquote>
+type RichBlockExpandableBlockQuotation struct {
+	// Type 块的类型，始终为“expandable_blockquote”
+	Type string `json:"type"`
+	// Blocks 块的内容
+	Blocks []RichBlock `json:"blocks"`
+	// Credit 可选。区块信用
+	Credit *RichText `json:"credit,omitempty"`
+}
+
 // RichBlockPullQuotation 带有居中文本的引用，大致对应于 HTML 标记 <aside>
 type RichBlockPullQuotation struct {
 	// Type 块的类型，始终“pullquote”
@@ -5109,6 +5563,8 @@ type RichBlockTable struct {
 	IsBordered *bool `json:"is_bordered,omitempty"`
 	// IsStriped 可选。当表格是条纹的
 	IsStriped *bool `json:"is_striped,omitempty"`
+	// IsCompact 可选。当表格单元格具有较小的缩进
+	IsCompact *bool `json:"is_compact,omitempty"`
 	// Caption 可选。表格标题
 	Caption *RichText `json:"caption,omitempty"`
 }
@@ -5205,6 +5661,26 @@ type RichBlockThinking struct {
 	Text RichText `json:"text"`
 }
 
+// RichBlockButtons 包含一行按钮列表的块，对应于自定义 HTML 标签 <tg-button-row>
+type RichBlockButtons struct {
+	// Type 块的类型，始终为“buttons”
+	Type string `json:"type"`
+	// Buttons 按钮
+	Buttons []RichMessageButton `json:"buttons"`
+	// Align 可选。按钮的水平对齐方式。目前必须是“left”、“center”或“right”之一
+	Align *string `json:"align,omitempty"`
+}
+
+// RichBlockDocument 带有通用文件的块，对应于自定义 HTML 标签 <tg-document>
+type RichBlockDocument struct {
+	// Type 块的类型，始终为“document”
+	Type string `json:"type"`
+	// Document 文件
+	Document Document `json:"document"`
+	// Caption 可选。块的标题
+	Caption *RichBlockCaption `json:"caption,omitempty"`
+}
+
 // InputRichBlockListItem 要发送的列表的一项
 type InputRichBlockListItem struct {
 	// Blocks 物品内容
@@ -5295,6 +5771,16 @@ type InputRichBlockBlockQuotation struct {
 	Credit *RichText `json:"credit,omitempty"`
 }
 
+// InputRichBlockExpandableBlockQuotation 可展开或折叠的块引用，对应于带有自定义属性“expandable”的 HTML 标签 <blockquote>
+type InputRichBlockExpandableBlockQuotation struct {
+	// Type 块的类型，始终为“expandable_blockquote”
+	Type string `json:"type"`
+	// Blocks 块的内容
+	Blocks []InputRichBlock `json:"blocks"`
+	// Credit 可选。区块信用
+	Credit *RichText `json:"credit,omitempty"`
+}
+
 // InputRichBlockPullQuotation 带有居中文本的引用，大致对应于 HTML 标记 <aside>
 type InputRichBlockPullQuotation struct {
 	// Type 块的类型，始终“pullquote”
@@ -5335,6 +5821,8 @@ type InputRichBlockTable struct {
 	IsBordered *bool `json:"is_bordered,omitempty"`
 	// IsStriped 可选。如果表是条带化的，则传递 True
 	IsStriped *bool `json:"is_striped,omitempty"`
+	// IsCompact 可选。如果表格单元格必须具有较小的缩进，则传递 True
+	IsCompact *bool `json:"is_compact,omitempty"`
 	// Caption 可选。表格标题
 	Caption *RichText `json:"caption,omitempty"`
 }
@@ -5423,6 +5911,26 @@ type InputRichBlockThinking struct {
 	Type string `json:"type"`
 	// Text 块的文本。有关建议在块中使用的自定义表情符号的示例，请参阅 https://t.me/adddemoji/AIActions
 	Text RichText `json:"text"`
+}
+
+// InputRichBlockButtons 包含一行按钮列表的块，对应于自定义 HTML 标签 <tg-button-row>
+type InputRichBlockButtons struct {
+	// Type 块的类型，始终为“buttons”
+	Type string `json:"type"`
+	// Buttons 要发送的 1-8 个按钮列表
+	Buttons []RichMessageButton `json:"buttons"`
+	// Align 可选。按钮的水平对齐方式。目前必须是“left”、“center”或“right”之一
+	Align *string `json:"align,omitempty"`
+}
+
+// InputRichBlockDocument 带有通用文件的块，对应于自定义 HTML 标签 <tg-document>
+type InputRichBlockDocument struct {
+	// Type 块的类型，始终为“document”
+	Type string `json:"type"`
+	// Document 文件。标题被忽略
+	Document InputMediaDocument `json:"document"`
+	// Caption 可选。块的标题
+	Caption *RichBlockCaption `json:"caption,omitempty"`
 }
 
 // InlineQueryResultsButton 该对象代表一个在内联查询结果上方显示的按钮。您必须仅使用可选字段之一
@@ -5555,6 +6063,48 @@ type InlineQueryResultCachedMpeg4Gif struct {
 type InputRichMessageContent struct {
 	// RichMessage 要发送的消息
 	RichMessage InputRichMessage `json:"rich_message"`
+}
+
+// InputWidgetMessageContent 表示作为内联查询结果发送的带有 HTML 小组件的消息内容。目前在生产环境中无法在内联查询的响应中发送小组件
+type InputWidgetMessageContent struct {
+	// HTML 小组件的 HTML 代码，1-32768 字节。使用 zlib 最高压缩级别压缩后不得超过 4096 字节
+	HTML string `json:"html"`
+	// Width 可选。小组件的宽度（逻辑像素）；如果小组件必须占满消息气泡的整个宽度则省略。应用会将宽度限制在 200 到消息气泡最大宽度之间
+	Width *int64 `json:"width,omitempty"`
+	// Height 可选。小组件的高度（逻辑像素）；如果小组件的高度不固定则省略。应用会将高度限制在 50-600 之间
+	Height *int64 `json:"height,omitempty"`
+	// PublicData 可选。小组件的公共数据，0-1024 字节，在显示该小组件的任何地方都可用。如果小组件是共享的，则所有带有它的消息具有相同的公共数据
+	PublicData *string `json:"public_data,omitempty"`
+	// ChatData 可选。小组件中特定于该消息的数据，0-1024 字节
+	ChatData *string `json:"chat_data,omitempty"`
+	// Caption 可选。小组件标题，实体解析后 0-1024 个字符
+	Caption *string `json:"caption,omitempty"`
+	// ParseMode 可选。解析小组件标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode *string `json:"parse_mode,omitempty"`
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替 parse_mode
+	CaptionEntities *[]MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在小组件上方，则传递 True
+	ShowCaptionAboveMedia *bool `json:"show_caption_above_media,omitempty"`
+	// AllowQueries 可选。传递 True 以允许小组件向机器人发送查询
+	AllowQueries *bool `json:"allow_queries,omitempty"`
+	// IsShared 可选。传递 True 以创建共享小组件。由该结果发送的每条消息都会创建一个独立的共享小组件，其标识符仅会在来自该小组件的查询的 widget_id 字段中提供给机器人。要在内联查询的响应中发送已有的共享小组件，请改用 InputSharedWidgetMessageContent
+	IsShared *bool `json:"is_shared,omitempty"`
+}
+
+// InputSharedWidgetMessageContent 表示作为内联查询结果发送的带有共享小组件的消息内容。目前在生产环境中无法在内联查询的响应中发送小组件
+type InputSharedWidgetMessageContent struct {
+	// WidgetID 机器人创建的共享小组件的唯一标识符
+	WidgetID string `json:"widget_id"`
+	// ChatData 可选。小组件中特定于该消息的数据，0-1024 字节
+	ChatData *string `json:"chat_data,omitempty"`
+	// Caption 可选。小组件标题，实体解析后 0-1024 个字符
+	Caption *string `json:"caption,omitempty"`
+	// ParseMode 可选。解析小组件标题中实体的模式。有关更多详细信息，请参阅格式选项
+	ParseMode *string `json:"parse_mode,omitempty"`
+	// CaptionEntities 可选。标题中出现的特殊实体列表，可以指定它来代替 parse_mode
+	CaptionEntities *[]MessageEntity `json:"caption_entities,omitempty"`
+	// ShowCaptionAboveMedia 可选。如果标题必须显示在小组件上方，则传递 True
+	ShowCaptionAboveMedia *bool `json:"show_caption_above_media,omitempty"`
 }
 
 // RefundedPayment 该对象包含有关退款的基本信息
@@ -6089,10 +6639,12 @@ var richTextSpec = unionSpec{name: "RichText", field: "type", variants: []unionV
 	{"email_address", &RichTextEmailAddress{}},
 	{"phone_number", &RichTextPhoneNumber{}},
 	{"bank_card_number", &RichTextBankCardNumber{}},
+	{"ton_address", &RichTextTonAddress{}},
 	{"mention", &RichTextMention{}},
 	{"hashtag", &RichTextHashtag{}},
 	{"cashtag", &RichTextCashtag{}},
 	{"bot_command", &RichTextBotCommand{}},
+	{"button", &RichTextButton{}},
 	{"anchor", &RichTextAnchor{}},
 	{"anchor_link", &RichTextAnchorLink{}},
 	{"reference", &RichTextReference{}},
@@ -6109,14 +6661,17 @@ var richBlockSpec = unionSpec{name: "RichBlock", field: "type", variants: []unio
 	{"anchor", &RichBlockAnchor{}},
 	{"list", &RichBlockList{}},
 	{"blockquote", &RichBlockBlockQuotation{}},
+	{"expandable_blockquote", &RichBlockExpandableBlockQuotation{}},
 	{"pullquote", &RichBlockPullQuotation{}},
 	{"collage", &RichBlockCollage{}},
 	{"slideshow", &RichBlockSlideshow{}},
 	{"table", &RichBlockTable{}},
 	{"details", &RichBlockDetails{}},
 	{"map", &RichBlockMap{}},
+	{"buttons", &RichBlockButtons{}},
 	{"animation", &RichBlockAnimation{}},
 	{"audio", &RichBlockAudio{}},
+	{"document", &RichBlockDocument{}},
 	{"photo", &RichBlockPhoto{}},
 	{"video", &RichBlockVideo{}},
 	{"voice_note", &RichBlockVoiceNote{}},
@@ -6133,14 +6688,17 @@ var inputRichBlockSpec = unionSpec{name: "InputRichBlock", field: "type", varian
 	{"anchor", &InputRichBlockAnchor{}},
 	{"list", &InputRichBlockList{}},
 	{"blockquote", &InputRichBlockBlockQuotation{}},
+	{"expandable_blockquote", &InputRichBlockExpandableBlockQuotation{}},
 	{"pullquote", &InputRichBlockPullQuotation{}},
 	{"collage", &InputRichBlockCollage{}},
 	{"slideshow", &InputRichBlockSlideshow{}},
 	{"table", &InputRichBlockTable{}},
 	{"details", &InputRichBlockDetails{}},
 	{"map", &InputRichBlockMap{}},
+	{"buttons", &InputRichBlockButtons{}},
 	{"animation", &InputRichBlockAnimation{}},
 	{"audio", &InputRichBlockAudio{}},
+	{"document", &InputRichBlockDocument{}},
 	{"photo", &InputRichBlockPhoto{}},
 	{"video", &InputRichBlockVideo{}},
 	{"voice_note", &InputRichBlockVoiceNote{}},
@@ -6177,6 +6735,8 @@ var inputMessageContentSpec = unionSpec{name: "InputMessageContent", variants: [
 	{"", &InputVenueMessageContent{}},
 	{"", &InputContactMessageContent{}},
 	{"", &InputInvoiceMessageContent{}},
+	{"", &InputWidgetMessageContent{}},
+	{"", &InputSharedWidgetMessageContent{}},
 }}
 
 var revenueWithdrawalStateSpec = unionSpec{name: "RevenueWithdrawalState", field: "type", variants: []unionVariant{
@@ -6213,6 +6773,22 @@ var inputRichMessageMediaValueSpec = unionSpec{name: "InputRichMessageMediaValue
 	{"photo", &InputMediaPhoto{}},
 	{"video", &InputMediaVideo{}},
 	{"voice_note", &InputMediaVoiceNote{}},
+}}
+
+var widgetQueryTypeSpec = unionSpec{name: "WidgetQueryType", field: "type", variants: []unionVariant{
+	{"data", &WidgetQueryTypeData{}},
+	{"sign_data", &WidgetQueryTypeSignData{}},
+	{"sent_transaction", &WidgetQueryTypeSentTransaction{}},
+}}
+
+var emojiTypeSpec = unionSpec{name: "EmojiType", field: "type", variants: []unionVariant{
+	{"emoji", &EmojiTypeEmoji{}},
+	{"custom_emoji", &EmojiTypeCustomEmoji{}},
+}}
+
+var chatShareThemeSpec = unionSpec{name: "ChatShareTheme", field: "type", variants: []unionVariant{
+	{"emoji", &ChatShareThemeEmoji{}},
+	{"unique_gift", &ChatShareThemeUniqueGift{}},
 }}
 
 var replyMarkupSpec = unionSpec{name: "ReplyMarkup", variants: []unionVariant{
@@ -6572,6 +7148,49 @@ func (value *ReplyMarkup) UnmarshalJSON(data []byte) error {
 	return err
 }
 
+// WidgetQueryType 描述来自小组件的查询类型
+// Value 联合类型的实际值。
+type WidgetQueryType struct{ Value any }
+
+func (value WidgetQueryType) MarshalJSON() ([]byte, error) {
+	return widgetQueryTypeSpec.marshal(value.Value)
+}
+func (value *WidgetQueryType) UnmarshalJSON(data []byte) error {
+	decoded, err := decodeWidgetQueryType(data)
+	if err == nil {
+		value.Value = decoded
+	}
+	return err
+}
+
+// EmojiType 描述一个普通或自定义表情符号
+// Value 联合类型的实际值。
+type EmojiType struct{ Value any }
+
+func (value EmojiType) MarshalJSON() ([]byte, error) { return emojiTypeSpec.marshal(value.Value) }
+func (value *EmojiType) UnmarshalJSON(data []byte) error {
+	decoded, err := decodeEmojiType(data)
+	if err == nil {
+		value.Value = decoded
+	}
+	return err
+}
+
+// ChatShareTheme 描述分享用户或聊天链接的界面主题
+// Value 联合类型的实际值。
+type ChatShareTheme struct{ Value any }
+
+func (value ChatShareTheme) MarshalJSON() ([]byte, error) {
+	return chatShareThemeSpec.marshal(value.Value)
+}
+func (value *ChatShareTheme) UnmarshalJSON(data []byte) error {
+	decoded, err := decodeChatShareTheme(data)
+	if err == nil {
+		value.Value = decoded
+	}
+	return err
+}
+
 // MessageOrBool is the result union used by editing methods
 // Value 联合类型的实际值。
 type MessageOrBool struct{ Value any }
@@ -6653,6 +7272,9 @@ func decodePassportElementError(data []byte) (any, error) {
 func decodeInputRichMessageMediaValue(data []byte) (any, error) {
 	return inputRichMessageMediaValueSpec.decode(data)
 }
+func decodeWidgetQueryType(data []byte) (any, error) { return widgetQueryTypeSpec.decode(data) }
+func decodeEmojiType(data []byte) (any, error)       { return emojiTypeSpec.decode(data) }
+func decodeChatShareTheme(data []byte) (any, error)  { return chatShareThemeSpec.decode(data) }
 
 func decodeInlineQueryResult(data []byte) (any, error) {
 	return decodeShape(data, inlineQueryResultSpec, func(object map[string]json.RawMessage) (any, error) {
@@ -6698,7 +7320,7 @@ func decodeInlineQueryResult(data []byte) (any, error) {
 
 func decodeInputMessageContent(data []byte) (any, error) {
 	return decodeShape(data, inputMessageContentSpec, func(object map[string]json.RawMessage) (any, error) {
-		matches := make([]any, 0, 6)
+		matches := make([]any, 0, 8)
 		if hasJSONFieldOfType[string](object, "message_text") {
 			matches = append(matches, &InputTextMessageContent{})
 		}
@@ -6718,6 +7340,12 @@ func decodeInputMessageContent(data []byte) (any, error) {
 		}
 		if latitudeLongitude && !hasField(object, "title") && !hasField(object, "address") {
 			matches = append(matches, &InputLocationMessageContent{})
+		}
+		if hasJSONFieldOfType[string](object, "html") {
+			matches = append(matches, &InputWidgetMessageContent{})
+		}
+		if hasJSONFieldOfType[string](object, "widget_id") {
+			matches = append(matches, &InputSharedWidgetMessageContent{})
 		}
 		if len(matches) == 0 {
 			return nil, errors.New("tgbotapi: InputMessageContent has no recognized variant shape")
@@ -6741,7 +7369,7 @@ func decodeReplyMarkup(data []byte) (any, error) {
 		if hasTrueField(object, "remove_keyboard") {
 			matches = append(matches, &ReplyKeyboardRemove{})
 		}
-		if hasTrueField(object, "force_reply") {
+		if hasTrueField(object, "force_reply") && !hasField(object, "inline_keyboard") && !hasField(object, "keyboard") {
 			matches = append(matches, &ForceReply{})
 		}
 		if len(matches) != 1 {

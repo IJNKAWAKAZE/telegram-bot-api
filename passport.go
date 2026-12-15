@@ -108,6 +108,12 @@ type (
 
 		// Selfie 可选。由用户提供的带有用户持有文档的自拍照的加密文件；如果需要“护照”、“驾驶执照”、“身份证”和“内部护照”，则可用。该文件可以使用随附的 EncryptedCredentials 进行解密和验证；对应 JSON 协议字面量依次为 `passport`、`driver_license`、`identity_card`、`internal_passport`
 		Selfie *PassportFile `json:"selfie,omitempty"`
+
+		// Translation 可选。用户提供的文档翻译版本的加密文件数组；如果请求了“passport”、“driver_license”、“identity_card”、“internal_passport”、“utility_bill”、“bank_statement”、“rental_agreement”、“passport_registration”和“temporary_registration”类型的翻译，则可用
+		Translation []PassportFile `json:"translation,omitempty"`
+
+		// Hash 用于 PassportElementErrorUnspecified 的 Base64 编码元素哈希
+		Hash string `json:"hash"`
 	}
 
 	// EncryptedCredentials 描述解密和验证 EncryptedPassportElement 所需的数据。有关数据解密和身份验证过程的完整说明，

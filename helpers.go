@@ -186,7 +186,7 @@ func NewMediaGroup(chatID int64, files []interface{}) MediaGroupConfig {
 // NewInputMediaPhoto 创建一个新的InputMediaPhoto。
 func NewInputMediaPhoto(media RequestFileData) InputMediaPhoto {
 	return InputMediaPhoto{
-		BaseInputMedia{
+		BaseInputMedia: BaseInputMedia{
 			Type:  "photo",
 			Media: media,
 		},
@@ -1002,6 +1002,13 @@ func NewAnswerChatJoinRequestQuery(argChatJoinRequestQueryID string, argResult s
 	}
 }
 
+// NewAnswerWidgetQuery 创建 answerWidgetQuery 请求。
+func NewAnswerWidgetQuery(argWidgetQueryID string) AnswerWidgetQueryConfig {
+	return AnswerWidgetQueryConfig{
+		WidgetQueryID: argWidgetQueryID,
+	}
+}
+
 // NewApproveSuggestedPost 创建 approveSuggestedPost 请求。
 func NewApproveSuggestedPost(argChatID int64, argMessageID int64) ApproveSuggestedPostConfig {
 	return ApproveSuggestedPostConfig{
@@ -1082,6 +1089,14 @@ func NewDeclineSuggestedPost(argChatID int64, argMessageID int64) DeclineSuggest
 func NewDeleteAllMessageReactions(argChatID ChatID) DeleteAllMessageReactionsConfig {
 	return DeleteAllMessageReactionsConfig{
 		ChatID: argChatID,
+	}
+}
+
+// NewDeleteBusinessAccountGift 创建 deleteBusinessAccountGift 请求。
+func NewDeleteBusinessAccountGift(argBusinessConnectionID string, argOwnedGiftID string) DeleteBusinessAccountGiftConfig {
+	return DeleteBusinessAccountGiftConfig{
+		BusinessConnectionID: argBusinessConnectionID,
+		OwnedGiftID:          argOwnedGiftID,
 	}
 }
 
@@ -1213,6 +1228,29 @@ func NewEditMessageChecklist(argBusinessConnectionID string, argChatID ChatID, a
 	}
 }
 
+// NewEditMessageWidgetData 创建 editMessageWidgetData 请求，用于编辑普通消息中的小组件数据。
+func NewEditMessageWidgetData(argChatID ChatID, argMessageID int64) EditMessageWidgetDataConfig {
+	return EditMessageWidgetDataConfig{
+		ChatID:    &argChatID,
+		MessageID: &argMessageID,
+	}
+}
+
+// NewEditInlineMessageWidgetData 创建 editMessageWidgetData 请求，用于编辑内联消息中的小组件数据。
+func NewEditInlineMessageWidgetData(argInlineMessageID string) EditMessageWidgetDataConfig {
+	return EditMessageWidgetDataConfig{
+		InlineMessageID: &argInlineMessageID,
+	}
+}
+
+// NewEditSharedWidgetData 创建 editSharedWidgetData 请求。
+func NewEditSharedWidgetData(argWidgetID string, argPublicData string) EditSharedWidgetDataConfig {
+	return EditSharedWidgetDataConfig{
+		WidgetID:   argWidgetID,
+		PublicData: argPublicData,
+	}
+}
+
 // NewEditStory 创建 editStory 请求。
 func NewEditStory(argBusinessConnectionID string, argStoryID int64, argContent InputStoryContent) EditStoryConfig {
 	return EditStoryConfig{
@@ -1280,6 +1318,11 @@ func NewGetChatMemberCount(argChatID ChatID) GetChatMemberCountConfig {
 	}
 }
 
+// NewGetChatShareThemeBackdrops 创建 getChatShareThemeBackdrops 请求。
+func NewGetChatShareThemeBackdrops() GetChatShareThemeBackdropsConfig {
+	return GetChatShareThemeBackdropsConfig{}
+}
+
 // NewGetCustomEmojiStickers 创建 getCustomEmojiStickers 请求。
 func NewGetCustomEmojiStickers(argCustomEmojiIds []string) GetCustomEmojiStickersConfig {
 	return GetCustomEmojiStickersConfig{
@@ -1329,6 +1372,13 @@ func NewGetMyStarBalance() GetMyStarBalanceConfig {
 // NewGetStarTransactions 创建 getStarTransactions 请求。
 func NewGetStarTransactions() GetStarTransactionsConfig {
 	return GetStarTransactionsConfig{}
+}
+
+// NewGetUniqueGift 创建 getUniqueGift 请求。
+func NewGetUniqueGift(argName string) GetUniqueGiftConfig {
+	return GetUniqueGiftConfig{
+		Name: argName,
+	}
 }
 
 // NewGetUserChatBoosts 创建 getUserChatBoosts 请求。
@@ -1554,6 +1604,22 @@ func NewSendRichMessageDraft(argChatID int64, argDraftID int64, argRichMessage I
 	}
 }
 
+// NewSendSharedWidget 创建 sendSharedWidget 请求。
+func NewSendSharedWidget(argChatID ChatID, argWidgetID string) SendSharedWidgetConfig {
+	return SendSharedWidgetConfig{
+		ChatID:   argChatID,
+		WidgetID: argWidgetID,
+	}
+}
+
+// NewSendWidget 创建 sendWidget 请求。
+func NewSendWidget(argChatID ChatID, argHTML string) SendWidgetConfig {
+	return SendWidgetConfig{
+		ChatID: argChatID,
+		HTML:   argHTML,
+	}
+}
+
 // NewSetBusinessAccountBio 创建 setBusinessAccountBio 请求。
 func NewSetBusinessAccountBio(argBusinessConnectionID string) SetBusinessAccountBioConfig {
 	return SetBusinessAccountBioConfig{
@@ -1631,6 +1697,11 @@ func NewSetMyProfilePhoto(argPhoto InputProfilePhoto) SetMyProfilePhotoConfig {
 	return SetMyProfilePhotoConfig{
 		Photo: argPhoto,
 	}
+}
+
+// NewSetMySettings 创建 setMySettings 请求。所有设置均为可选，未设置的字段保持不变。
+func NewSetMySettings() SetMySettingsConfig {
+	return SetMySettingsConfig{}
 }
 
 // NewSetMyShortDescription 创建 setMyShortDescription 请求。
