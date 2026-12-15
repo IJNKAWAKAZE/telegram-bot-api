@@ -225,15 +225,20 @@ func (r *Router) ReplyCommand(command string, h HandlerFunc) {
 
 // Callback 注册回调查询处理器，按回调数据的第一段（逗号前）匹配。
 // 处理器返回后如果还没有调用 Answer/Alert，会自动发送一个空应答，消除按钮上的加载状态。
+// 自动应答包在中间件内层：中间件把处理器放到其他 goroutine 异步执行时，应答也会等处理器真正执行完；
+// 中间件拒绝执行（不调用 next）时不会自动应答，由中间件自己负责提示。
 func (r *Router) Callback(prefix string, h HandlerFunc) {
-	h = r.wrap(h)
-	setRoute(r.bot.callbacks, prefix, func(c *Context) error {
+	if h == nil {
+		panic("tgbotapi: handler is nil")
+	}
+	inner := func(c *Context) error {
 		err := h(c)
-		if c.CallbackQuery != nil && !c.answered {
+		if c.CallbackQuery != nil && !c.Answered() {
 			_ = c.Answer("")
 		}
 		return err
-	})
+	}
+	setRoute(r.bot.callbacks, prefix, r.wrap(inner))
 }
 
 // Wait 注册"等待用户下一条私聊消息"的处理器，配合 Context.Wait 使用；可通过 Context.WaitData 取回附带数据。

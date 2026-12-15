@@ -341,3 +341,43 @@ func TestMemoryDeleteStoreOrdering(t *testing.T) {
 		t.Fatalf("due = %+v", due)
 	}
 }
+
+func TestCallbackAutoAnswerWaitsForAsyncMiddleware(t *testing.T) {
+	r := newRecorder(t)
+	b := r.bot()
+
+	var wg sync.WaitGroup
+	async := func(next HandlerFunc) HandlerFunc {
+		return func(c *Context) error {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_ = next(c)
+			}()
+			return nil
+		}
+	}
+	b.Group(async).Callback("slow", func(c *Context) error {
+		time.Sleep(20 * time.Millisecond)
+		return c.Alert("done")
+	})
+	b.Group(async).Callback("quiet", func(c *Context) error { return nil })
+
+	b.handleUpdate(callbackUpdate(-1, 5, "slow"))
+	b.handleUpdate(callbackUpdate(-1, 5, "quiet"))
+	wg.Wait()
+
+	answers := r.find("answerCallbackQuery")
+	if len(answers) != 2 {
+		t.Fatalf("answerCallbackQuery calls = %d, want 2 (alert + auto answer)", len(answers))
+	}
+	var alerts int
+	for _, a := range answers {
+		if a.form.Get("text") == "done" && a.form.Get("show_alert") == "true" {
+			alerts++
+		}
+	}
+	if alerts != 1 {
+		t.Fatalf("expected the handler's alert to be the only answer for the slow callback: %+v", answers)
+	}
+}

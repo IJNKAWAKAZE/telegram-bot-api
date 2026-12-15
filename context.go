@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,7 +16,7 @@ type Context struct {
 	Bot *Bot
 
 	waitData any
-	answered bool
+	answered atomic.Bool
 
 	mu     sync.Mutex
 	values map[string]any
@@ -353,6 +354,9 @@ func (c *Context) Answer(text string) error {
 	return c.answer(text, false)
 }
 
+// Answered 返回本次回调查询是否已经通过 Answer 或 Alert 应答过。
+func (c *Context) Answered() bool { return c.answered.Load() }
+
 // Alert 以弹窗形式应答回调查询。
 func (c *Context) Alert(text string) error {
 	return c.answer(text, true)
@@ -362,7 +366,7 @@ func (c *Context) answer(text string, alert bool) error {
 	if c.CallbackQuery == nil {
 		return errors.New("tgbotapi: update is not a callback query")
 	}
-	c.answered = true
+	c.answered.Store(true)
 	config := NewCallback(c.CallbackQuery.ID, text)
 	if alert {
 		config = NewCallbackWithAlert(c.CallbackQuery.ID, text)
