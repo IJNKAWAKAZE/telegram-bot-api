@@ -386,7 +386,7 @@ handler.DeleteStore = myRedisDeleteStore // tgbotapi.DeleteStore: Add / PopDue
 ok, err := bot.CheckAdmin(chatID, userID, tgbotapi.AdminCanRestrictMembers) // 区分"不是管理员"和"查询失败"
 bot.MuteMember(chatID, userID, time.Now().Add(time.Hour))                    // 禁言，零值时间表示永久
 bot.RestrictMember(chatID, userID, tgbotapi.ChatPermissions{CanSendMessages: true}, time.Time{})
-bot.UnrestrictMember(chatID, userID)                                         // 恢复为群默认权限
+bot.UnrestrictMember(chatID, userID)                                         // 解除限制，恢复为普通成员
 bot.BanChatMember(chatID, userID)
 bot.UnbanChatMember(chatID, userID)
 bot.ApproveChatJoinRequest(chatID, userID)

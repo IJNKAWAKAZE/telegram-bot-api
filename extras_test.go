@@ -372,3 +372,22 @@ func TestConnectRetries(t *testing.T) {
 		t.Fatalf("exhausted: err = %v, hits = %d", err, hits.Load())
 	}
 }
+
+func TestUnrestrictMemberLiftsAllRestrictions(t *testing.T) {
+	r := newRecorder(t)
+	b := r.bot()
+	if _, err := b.UnrestrictMember(-1, 5); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.find("getChat")) != 0 {
+		t.Fatal("unrestrict should not need getChat")
+	}
+	got := r.find("restrictChatMember")
+	if len(got) != 1 {
+		t.Fatalf("restrictChatMember = %+v", got)
+	}
+	permissions := got[0].form.Get("permissions")
+	if strings.Contains(permissions, "false") || strings.Count(permissions, "true") != 16 {
+		t.Fatalf("permissions = %s", permissions)
+	}
+}

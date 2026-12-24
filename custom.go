@@ -232,16 +232,27 @@ func (bot *BotAPI) MuteMember(chatID, userID int64, until time.Time) (bool, erro
 	return bot.RestrictMember(chatID, userID, ChatPermissions{}, until)
 }
 
-// UnrestrictMember 把用户的权限恢复为群组当前的默认成员权限。
+// UnrestrictMember 解除对用户的限制（例如入群验证通过后解除禁言）。
+// 按 Telegram 的约定传入全部为 true 的权限，用户恢复为普通成员，之后跟随群组的默认权限。
 func (bot *BotAPI) UnrestrictMember(chatID, userID int64) (bool, error) {
-	chat, err := bot.GetChatInfo(chatID)
-	if err != nil {
-		return false, err
-	}
-	if chat.Permissions == nil {
-		return false, errors.New("tgbotapi: chat has no default permissions")
-	}
-	return bot.RestrictMember(chatID, userID, *chat.Permissions, time.Time{})
+	return bot.RestrictMember(chatID, userID, ChatPermissions{
+		CanSendMessages:       true,
+		CanSendAudios:         true,
+		CanSendDocuments:      true,
+		CanSendPhotos:         true,
+		CanSendVideos:         true,
+		CanSendVideoNotes:     true,
+		CanSendVoiceNotes:     true,
+		CanSendPolls:          true,
+		CanSendOtherMessages:  true,
+		CanAddWebPagePreviews: true,
+		CanReactToMessages:    true,
+		CanChangeInfo:         true,
+		CanInviteUsers:        true,
+		CanPinMessages:        true,
+		CanEditTag:            true,
+		CanManageTopics:       true,
+	}, time.Time{})
 }
 
 // BanChatMember 封禁用户
