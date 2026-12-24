@@ -64,6 +64,13 @@ func IsMessageCantBeDeleted(err error) bool {
 	return IsMessageNotFound(err) || apiErrorContains(err, 400, "message can't be deleted")
 }
 
+// IsBadRequest 报告 err 是否是 Telegram 拒绝了请求内容（错误码 400），重试同样的请求没有用。
+// 常用来在新的发送方式（比如富消息）被拒绝时，换一种方式再发。
+func IsBadRequest(err error) bool {
+	apiErr, ok := AsAPIError(err)
+	return ok && apiErr.Code == 400
+}
+
 // IsForbidden 判断错误是否表示机器人无权向对方发送消息：被用户拉黑、被移出群聊、用户从未与机器人对话等。
 func IsForbidden(err error) bool {
 	return apiErrorContains(err, 403)

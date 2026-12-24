@@ -108,6 +108,19 @@ func TestSendRichWithoutMedia(t *testing.T) {
 		t.Fatalf("uploads = %v", uploads)
 	}
 
+	// 键盘也能带上
+	kb := NewKeyboard().Row(URLBtn("打开", "https://t.me"))
+	if _, err := bot.SendRichTo(-5, "<p>text</p>", nil, WithKeyboard(kb)); err != nil {
+		t.Fatal(err)
+	}
+	if got := request.Form.Get("reply_markup"); !strings.Contains(got, `"url":"https://t.me"`) {
+		t.Fatalf("reply_markup = %s", got)
+	}
+
+	if !IsBadRequest(&Error{Code: 400, Message: "Bad Request"}) || IsBadRequest(&Error{Code: 403}) || IsBadRequest(nil) {
+		t.Fatal("IsBadRequest")
+	}
+
 	tooMany := make([]InputRichMessageMedia, MaxRichMessageMedia+1)
 	if _, err := bot.SendRichTo(-5, "<p>text</p>", tooMany); err == nil {
 		t.Fatal("more than 50 media must be rejected")
