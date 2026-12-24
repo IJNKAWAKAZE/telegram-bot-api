@@ -134,7 +134,7 @@ func TestRunContextWaitsForHandlersOnShutdown(t *testing.T) {
 
 	started := make(chan struct{})
 	var finished atomic.Bool
-	bot.NewProcessor(func(u Update) bool { return u.Message != nil && u.Message.Text == "slow" }, func(Update) error {
+	bot.Handle(func(c *Context) bool { return c.Message != nil && c.Message.Text == "slow" }, func(*Context) error {
 		close(started)
 		time.Sleep(200 * time.Millisecond)
 		finished.Store(true)
@@ -185,13 +185,13 @@ func TestWaitMessageSeenByNextMessageInSameChat(t *testing.T) {
 	}
 	bot := api.AddHandle()
 
-	bot.NewProcessor(func(u Update) bool { return u.Message != nil && u.Message.Text == "start" }, func(u Update) error {
+	bot.Handle(func(c *Context) bool { return c.Message != nil && c.Message.Text == "start" }, func(u *Context) error {
 		time.Sleep(50 * time.Millisecond) // 模拟慢处理器
 		bot.SetWaitMessage(u.Message.From.ID, "ask")
 		return nil
 	})
 	got := make(chan string, 1)
-	bot.NewWaitMessageProcessor("ask", func(u Update) error {
+	bot.Wait("ask", func(u *Context) error {
 		got <- u.Message.Text
 		return nil
 	})
@@ -240,7 +240,7 @@ func TestServeHandlesExternalChannel(t *testing.T) {
 	bot := api.AddHandle()
 
 	var handled atomic.Int32
-	bot.NewProcessor(func(u Update) bool { return u.Message != nil }, func(Update) error {
+	bot.Handle(func(c *Context) bool { return c.Message != nil }, func(*Context) error {
 		handled.Add(1)
 		return nil
 	})

@@ -17,6 +17,7 @@ github.com/ijnkawakaze/telegram-bot-api
 - 键盘构造器：链式构建内联键盘，按钮可以绑定给指定用户，并检查回调数据长度。
 - 按聊天并发处理更新，支持优雅退出。
 - 等待用户下一条消息、临时回调、延迟删除，存储可替换为 Redis 等持久化实现。
+- 省心的默认行为：被限流（429）时自动等待重试，超长文本自动分片，相册自动拆分，编辑图片消息自动改说明文字。
 - 大部分类型和方法使用中文注释，便于阅读。
 - 当前同步到 Telegram Bot API 10.5。
 
@@ -146,6 +147,21 @@ bot.SendMarkdownV2(chatID, "**hello**", messageID)
 bot.ReplyText(chatID, messageID, "回复这条消息")
 ```
 
+超过 4096 个 UTF-16 码元的文本，`handler.SendTo` / `c.Send` / `c.Reply` 会自动切成多条发送（优先在换行处切开，只有第一条引用原消息，键盘挂在最后一条）。需要自己控制时用 `tgbotapi.SplitText(text, limit)`。
+
+`bot.Send` 可以发送任何请求：`deleteMessage`、`sendChatAction` 这类结果不是消息的方法，成功时返回空 `Message` 和 `nil`。
+
+### 限流重试
+
+Telegram 返回 429 时，`Request` / `Send` 会按它要求的 `retry_after` 等待后自动重试：
+
+```go
+bot.MaxRetries = 3                   // 默认 3 次，设为 0 关闭
+bot.MaxRetryWait = 30 * time.Second  // 默认 30 秒；要求等待更久时直接返回错误
+```
+
+网络错误不会自动重试（发送类请求重试可能造成重复消息）。上传 `FileReader` 的请求也不会重试，因为 reader 只能读一次。
+
 ### 图片和文件
 
 ```go
@@ -166,13 +182,29 @@ bot.Send(doc)
 - `tgbotapi.FilePath("path/to/file")`
 - `tgbotapi.FileURL("https://example.com/file.jpg")`
 
-### 媒体组
+### 相册
+
+```go
+files := []tgbotapi.RequestFileData{tgbotapi.FilePath("1.jpg"), tgbotapi.FileBytes{Name: "2.png", Bytes: pic}}
+handler.SendAlbumTo(chatID, files, tgbotapi.WithCaption("说明"))
+c.ReplyAlbum(files) // 在处理器里
+```
+
+超过 10 张会自动拆成多个相册，说明文字放在第一张图上。需要混排视频、文件时直接用底层的媒体组：
 
 ```go
 photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FilePath("1.jpg"))
 video := tgbotapi.NewInputMediaVideo(tgbotapi.FileURL("https://example.com/v.mp4"))
-mediaGroup := tgbotapi.NewMediaGroup(chatID, []interface{}{photo, video})
-bot.SendMediaGroup(mediaGroup)
+bot.SendMediaGroup(tgbotapi.NewMediaGroup(chatID, []interface{}{photo, video}))
+```
+
+### 聊天状态
+
+取数、渲染图片期间持续显示"正在输入 / 正在上传图片"（Telegram 的状态约 5 秒失效，SDK 会自动续期）：
+
+```go
+defer c.Typing()()          // 或 c.UploadingPhoto()、c.Action(tgbotapi.ChatUploadDocument)
+defer bot.KeepChatAction(chatID, tgbotapi.ChatUploadPhoto)() // 没有 Context 时
 ```
 
 ## 处理器
@@ -217,10 +249,14 @@ c.Reply("文本", tgbotapi.WithMarkdownV2())      // 回复当前消息
 c.ReplyPhoto(tgbotapi.FileBytes{Name: "a.png", Bytes: pic},
 	tgbotapi.WithCaption("说明"), tgbotapi.WithKeyboard(kb), tgbotapi.DeleteAfter(10*time.Minute))
 c.ReplyDocument(file)
+c.ReplyAlbum(files)       // 相册，超过 10 张自动拆分
+defer c.Typing()()        // 处理期间持续显示"正在输入"
+c.Mention(tgbotapi.ModeMarkdownV2) // 提及当前用户
 
 c.Answer("")              // 应答回调查询
 c.Alert("这不是你的角色！")  // 弹窗应答
-c.Edit("新文本", tgbotapi.WithKeyboard(kb))   // 修改按钮所在消息
+c.Edit("新文本", tgbotapi.WithKeyboard(kb))   // 修改按钮所在消息；图片等媒体消息自动改说明文字
+c.AnswerInline(results...) // 应答内联查询（不缓存）
 c.EditKeyboard(nil)       // 移除键盘
 c.Delete()                // 删除当前消息
 c.DeleteAfter(time.Minute)
@@ -233,7 +269,9 @@ c.Get("account")
 c.API()                   // 底层 *BotAPI
 ```
 
-发送选项：`WithReplyTo`、`WithoutReply`、`WithKeyboard`、`WithMarkdownV2`、`WithHTML`、`WithParseMode`、`WithCaption`、`Silent`、`Protected`、`DeleteAfter`。没有 `Context` 时可以用 `handler.SendTo(chatID, text, opts...)`、`handler.SendPhotoTo`、`handler.SendDocumentTo`。
+发送选项：`WithReplyTo`、`WithoutReply`、`WithKeyboard`、`WithMarkdownV2`、`WithHTML`、`WithParseMode`、`WithCaption`、`Silent`、`Protected`、`DeleteAfter`。没有 `Context` 时可以用 `handler.SendTo(chatID, text, opts...)`、`handler.SendPhotoTo`、`handler.SendDocumentTo`、`handler.SendAlbumTo`。
+
+`c.Edit` / `c.EditKeyboard` 遇到"内容没有变化"（`message is not modified`）时返回 `nil`，不需要自己判断。
 
 ### 键盘
 
@@ -268,7 +306,7 @@ kb := tgbotapi.NewKeyboard().Row(tgbotapi.Btn("确认", id))
 ### 中间件和分组
 
 ```go
-handler.Use(logging) // 全局中间件，作用于所有处理器（包括旧版 NewXxxProcessor）
+handler.Use(logging) // 全局中间件，作用于所有处理器
 
 admin := handler.Group(tgbotapi.GroupOnly(), tgbotapi.AdminOnly(tgbotapi.AdminCanRestrictMembers))
 admin.Command("ban", banHandle)
@@ -317,10 +355,6 @@ handler.DeleteStore = myRedisDeleteStore // tgbotapi.DeleteStore: Add / PopDue
 
 延迟删除由 `Run`/`Serve` 在后台每秒检查一次。使用持久化存储时，重启后到期的任务会继续执行。
 
-### 旧版写法
-
-`NewCommandProcessor`、`NewCallBackProcessor`、`NewWaitMessageProcessor`、`NewAdminCommandProcessor`、`RequireAdmin` 等 `func(update tgbotapi.Update) error` 签名的方法仍然可用，内部会转换成新的路由。它们和新写法可以混用，也同样受全局中间件影响。区别是旧版 `NewCallBackProcessor` 不会自动应答回调查询。
-
 ## 群成员相关
 
 入群、退群、入群申请见上面的 `OnNewMember`、`OnLeftMember`、`OnJoinRequest`。
@@ -332,7 +366,6 @@ ok, err := bot.CheckAdmin(chatID, userID, tgbotapi.AdminCanRestrictMembers) // �
 bot.MuteMember(chatID, userID, time.Now().Add(time.Hour))                    // 禁言，零值时间表示永久
 bot.RestrictMember(chatID, userID, tgbotapi.ChatPermissions{CanSendMessages: true}, time.Time{})
 bot.UnrestrictMember(chatID, userID)                                         // 恢复为群默认权限
-bot.RestrictChatMember(chatID, userID, tgbotapi.NoMessagesPermission)
 bot.BanChatMember(chatID, userID)
 bot.UnbanChatMember(chatID, userID)
 bot.ApproveChatJoinRequest(chatID, userID)
@@ -372,22 +405,11 @@ c.DeleteAfter(10 * time.Second)
 handler.DeleteLater(chatID, messageID, 10*time.Second)
 ```
 
-下面两种方式基于内存定时器，进程退出后任务丢失：
+`Message` 上的快捷方法需要显式传入 `BotAPI`，基于内存定时器，进程退出后任务丢失：
 
 ```go
 update.Message.DeleteAfter(10*time.Second, bot)
 ```
-
-### 批量清理器
-
-```go
-cleaner := tgbotapi.NewMessageCleaner(bot)
-defer cleaner.Close()
-
-cleaner.DeleteAfter(chatID, messageID, 5*time.Second)
-```
-
-`MessageCleaner.Close()` 会等待正在执行的删除任务结束。
 
 ## `ExpiringSet`
 
@@ -454,11 +476,26 @@ https://你的域名:8443/<bot_token>
 
 ## 常用工具
 
-### 转义 MarkdownV2
+### 转义和提及
 
 ```go
-text := tgbotapi.EscapeText(tgbotapi.ModeMarkdownV2, "hello_world")
-bot.SendMarkdownV2(chatID, text)
+text := tgbotapi.EscapeMarkdownV2("hello_world") // 反斜杠也会被转义
+html := tgbotapi.EscapeHTML("<b>")
+tgbotapi.EscapeText(parseMode, text)             // 按解析模式选择；未知模式原样返回
+
+user.Mention(tgbotapi.ModeMarkdownV2)            // [全名](tg://user?id=...)，名字已转义
+tgbotapi.Mention(tgbotapi.ModeHTML, "昵称", userID)
+```
+
+### 判断错误类型
+
+```go
+tgbotapi.IsMessageNotFound(err)      // 消息已不存在（例如重复删除）
+tgbotapi.IsMessageCantBeDeleted(err) // 不存在或已无法删除，重试也没用
+tgbotapi.IsMessageNotModified(err)   // 编辑内容与原消息相同
+tgbotapi.IsForbidden(err)            // 被用户拉黑、被移出群等
+tgbotapi.RetryAfter(err)             // 限流时要求等待的时间，否则为 0
+apiErr, ok := tgbotapi.AsAPIError(err) // 取出错误码和描述
 ```
 
 ### 判断消息是否发给机器人
@@ -475,6 +512,30 @@ if bot.IsMessageToMe(update.Message) {
 me, err := bot.GetMe()
 ```
 
+## 从旧版本升级
+
+这一版做了不兼容的清理：
+
+| 旧写法 | 新写法 |
+| --- | --- |
+| `NewCommandProcessor`、`NewCallBackProcessor`、`NewWaitMessageProcessor` 等 `func(update Update) error` 处理器 | `Command`、`Callback`、`Wait` 等 `func(c *Context) error` 处理器，`c.Update` 就是原来的 update |
+| `NewAdminCommandProcessor`、`NewOwnerCommandProcessor`、`RequireAdmin`、`RequireOwner` | `handler.Group(tgbotapi.AdminOnly(0)).Command(...)`、`tgbotapi.OwnerOnly()` |
+| `NewWaitContextProcessor` | `Wait` + `c.WaitData()` |
+| `RegisterEphemeralCallback` | `RegisterEphemeral` |
+| `SetOwnerID(id)` | `handler.OwnerID = id` |
+| `message.Reply(text)`、`message.Delete()`、`callbackQuery.Answer(alert, text)` 不传 bot | 必须传入 bot：`message.Reply(text, bot)`；处理器里直接用 `c.Reply`、`c.Delete`、`c.Answer` |
+| `RestrictChatMember(chat, user, NoMessagesPermission / AllPermissions)` | `MuteMember(chat, user, time.Time{})` / `UnrestrictMember(chat, user)` |
+| `NewMessageCleaner` | `handler.DeleteLater` 或 `tgbotapi.DeleteAfter` 发送选项 |
+| `GetChatMembersCount`、`ChatMemberCountConfig` | `GetChatMemberCount`、`GetChatMemberCountConfig` |
+| `SetStickerSetThumbConfig`、`StoryAreaPosition` | `SetStickerSetThumbnailConfig`、`AreaPosition` |
+
+行为变化：
+
+- 旧版 `NewCallBackProcessor` 不会自动应答回调查询，`Callback` 会在处理器结束后自动应答。
+- `InlineConfig.CacheTime` 现在始终发送，零值表示不缓存（以前零值会被省略，Telegram 按 300 秒缓存）。
+- `EscapeText` 的 MarkdownV2 模式现在会转义反斜杠；未知解析模式原样返回文本，而不是空字符串。
+- 被限流时默认自动重试，见"限流重试"。
+
 ## 目录结构
 
 ```text
@@ -482,12 +543,14 @@ bot.go       BotAPI 客户端、HTTP 请求、轮询和 Webhook
 configs.go   Telegram API 请求配置类型
 types.go     Telegram API 对象类型
 helpers.go   创建请求配置的构造函数
-handler.go   Bot 路由、处理器注册、中间件、运行和旧版兼容方法
+handler.go   Bot 路由、处理器注册、中间件和运行
 context.go   Context 和发送选项
 keyboard.go  内联键盘构造器
 store.go     等待状态与延迟删除的存储接口和内存实现
 dispatch.go  按聊天并发调度
 custom.go    权限、成员管理和其他快捷方法
+text.go      转义、提及和长文本分片
+errors.go    错误判断和限流重试策略
 passport.go  Telegram Passport 相关类型
 params.go    HTTP 参数处理
 ```

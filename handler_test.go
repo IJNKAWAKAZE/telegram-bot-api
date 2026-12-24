@@ -45,6 +45,8 @@ func newRecorder(t *testing.T) *recorder {
 		case "sendMessage", "sendPhoto", "sendDocument":
 			chatID := req.PostForm.Get("chat_id")
 			result = json.RawMessage(fmt.Sprintf(`{"message_id":99,"date":0,"chat":{"id":%s,"type":"group"}}`, chatID))
+		case "sendMediaGroup":
+			result = json.RawMessage(`[{"message_id":100,"date":0},{"message_id":101,"date":0}]`)
 		case "getChatMember":
 			if status == "error" {
 				fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: network-ish"}`)
@@ -169,7 +171,7 @@ func TestPhotoCommandAcceptsSlashOrNot(t *testing.T) {
 	r := newRecorder(t)
 	b := r.bot()
 	called := 0
-	b.NewPhotoMessageProcessor("/recruit", func(u Update) error { called++; return nil })
+	b.PhotoCommand("/recruit", func(*Context) error { called++; return nil })
 
 	u := textUpdate(-100, "group", "", 5)
 	u.Message.Photo = []PhotoSize{{FileID: "x"}}
@@ -248,11 +250,11 @@ func TestMiddlewareOrderAndGroups(t *testing.T) {
 	b.Use(mark("global"))
 	g := b.Group(mark("group"))
 	g.Group(mark("sub")).Command("x", func(c *Context) error { trace = append(trace, "handler"); return nil })
-	b.NewCommandProcessor("legacy", func(Update) error { trace = append(trace, "legacy"); return nil })
+	b.Command("plain", func(*Context) error { trace = append(trace, "plain"); return nil })
 
 	b.handleUpdate(textUpdate(-1, "group", "/x", 5))
-	b.handleUpdate(textUpdate(-1, "group", "/legacy", 5))
-	if got := strings.Join(trace, ","); got != "global,group,sub,handler,global,legacy" {
+	b.handleUpdate(textUpdate(-1, "group", "/plain", 5))
+	if got := strings.Join(trace, ","); got != "global,group,sub,handler,global,plain" {
 		t.Fatalf("trace = %s", got)
 	}
 }

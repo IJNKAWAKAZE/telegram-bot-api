@@ -241,12 +241,107 @@ func (b *Bot) sendWith(chattable Chattable, chatID int64, o sendOptions) (Messag
 }
 
 // SendTo 向指定聊天发送文本消息。
+// 文本超过 MaxMessageLength 时自动按 SplitText 切成多条依次发送：只有第一条引用原消息，
+// 键盘挂在最后一条上，返回最后一条消息。
 func (b *Bot) SendTo(chatID int64, text string, opts ...SendOption) (Message, error) {
 	o := collectOptions(opts)
-	config := NewMessage(chatID, text)
-	o.applyChat(&config.BaseChat)
-	config.ParseMode = o.parseMode
-	return b.sendWith(config, chatID, o)
+	if o.err != nil {
+		return Message{}, o.err
+	}
+	chunks := SplitText(text, MaxMessageLength)
+	if len(chunks) == 0 {
+		chunks = []string{text}
+	}
+	var last Message
+	for i, chunk := range chunks {
+		if len(chunks) > 1 && strings.TrimSpace(chunk) == "" {
+			continue // 纯空白的分片会被 Telegram 拒收
+		}
+		part := o
+		if i > 0 {
+			part.replyTo = 0
+		}
+		if i < len(chunks)-1 {
+			part.markup = nil
+		}
+		config := NewMessage(chatID, chunk)
+		part.applyChat(&config.BaseChat)
+		config.ParseMode = part.parseMode
+		msg, err := b.sendWith(config, chatID, part)
+		if err != nil {
+			return last, err
+		}
+		last = msg
+	}
+	return last, nil
+}
+
+// MaxAlbumSize 是一个相册（媒体组）最多包含的项目数。
+const MaxAlbumSize = 10
+
+// SendAlbumTo 把多张图片作为相册发送到指定聊天，超过 MaxAlbumSize 张时自动拆成多个相册。
+// WithCaption 的说明文字放在第一张图上；只有第一个相册引用原消息；相册不支持键盘，WithKeyboard 会被忽略。
+// 只有一张图时等同于 SendPhotoTo。
+func (b *Bot) SendAlbumTo(chatID int64, files []RequestFileData, opts ...SendOption) ([]Message, error) {
+	o := collectOptions(opts)
+	if o.err != nil {
+		return nil, o.err
+	}
+	if len(files) == 0 {
+		return nil, errors.New("tgbotapi: album has no files")
+	}
+	var sent []Message
+	for start := 0; start < len(files); start += MaxAlbumSize {
+		end := start + MaxAlbumSize
+		if end > len(files) {
+			end = len(files)
+		}
+		group := files[start:end]
+		part := o
+		part.markup = nil
+		if start > 0 {
+			part.replyTo, part.caption = 0, ""
+		}
+
+		// 媒体组至少要两项，落单的一张按普通图片发送。
+		if len(group) == 1 {
+			config := NewPhoto(chatID, group[0])
+			part.applyChat(&config.BaseChat)
+			config.Caption, config.ParseMode = part.caption, part.parseMode
+			msg, err := b.sendWith(config, chatID, part)
+			if err != nil {
+				return sent, err
+			}
+			sent = append(sent, msg)
+			continue
+		}
+
+		media := make([]interface{}, len(group))
+		for i, file := range group {
+			item := NewInputMediaPhoto(file)
+			if i == 0 {
+				item.Caption, item.ParseMode = part.caption, part.parseMode
+			}
+			media[i] = item
+		}
+		msgs, err := b.SendMediaGroup(MediaGroupConfig{
+			ChatID:              chatID,
+			Media:               media,
+			ReplyToMessageID:    part.replyTo,
+			DisableNotification: part.silent,
+			ProtectContent:      part.protect,
+		})
+		if err != nil {
+			return sent, err
+		}
+		if part.deleteAfter > 0 {
+			for _, msg := range msgs {
+				b.DeleteLater(chatID, msg.MessageID, part.deleteAfter)
+			}
+		}
+		sent = append(sent, msgs...)
+	}
+	return sent, nil
 }
 
 // SendPhotoTo 向指定聊天发送图片，file 可以是 FileBytes、FileID、FileURL、FilePath 等。
@@ -349,6 +444,55 @@ func (c *Context) ReplyDocument(file RequestFileData, opts ...SendOption) (Messa
 	return c.Bot.SendDocumentTo(chatID, file, c.replyOptions(opts)...)
 }
 
+// SendAlbum 向当前聊天发送相册，见 Bot.SendAlbumTo。
+func (c *Context) SendAlbum(files []RequestFileData, opts ...SendOption) ([]Message, error) {
+	chatID, err := c.requireChat()
+	if err != nil {
+		return nil, err
+	}
+	return c.Bot.SendAlbumTo(chatID, files, opts...)
+}
+
+// ReplyAlbum 以相册回复当前消息。
+func (c *Context) ReplyAlbum(files []RequestFileData, opts ...SendOption) ([]Message, error) {
+	chatID, err := c.requireChat()
+	if err != nil {
+		return nil, err
+	}
+	return c.Bot.SendAlbumTo(chatID, files, c.replyOptions(opts)...)
+}
+
+// Action 在当前聊天持续显示指定的聊天状态（ChatTyping、ChatUploadPhoto 等），直到调用返回的 stop。
+func (c *Context) Action(action string) (stop func()) {
+	chatID := c.ChatID()
+	if chatID == 0 {
+		return func() {}
+	}
+	return c.Bot.KeepChatAction(chatID, action)
+}
+
+// Typing 在处理期间持续显示"正在输入"：
+//
+//	defer c.Typing()()
+func (c *Context) Typing() (stop func()) { return c.Action(ChatTyping) }
+
+// UploadingPhoto 在处理期间持续显示"正在上传图片"。
+func (c *Context) UploadingPhoto() (stop func()) { return c.Action(ChatUploadPhoto) }
+
+// Mention 生成提及当前用户的文本，parseMode 需要与发送消息时使用的解析模式一致。
+func (c *Context) Mention(parseMode string) string {
+	return c.SentFrom().Mention(parseMode)
+}
+
+// AnswerInline 应答内联查询，结果不缓存（适合实时数据）。需要缓存、分页等参数时直接使用 InlineConfig。
+func (c *Context) AnswerInline(results ...interface{}) error {
+	if c.InlineQuery == nil {
+		return errors.New("tgbotapi: update is not an inline query")
+	}
+	_, err := c.Bot.Request(InlineConfig{InlineQueryID: c.InlineQuery.ID, Results: results, IsPersonal: true})
+	return err
+}
+
 // Answer 应答回调查询，text 为空时只消除按钮的加载状态。
 func (c *Context) Answer(text string) error {
 	return c.answer(text, false)
@@ -400,7 +544,17 @@ func (o sendOptions) inlineMarkup() (*InlineKeyboardMarkup, error) {
 	}
 }
 
-// Edit 修改按钮所在消息（或当前消息）的文本，可配合 WithKeyboard、WithMarkdownV2 等选项。
+// isMediaMessage 判断消息的文字部分是不是说明文字（图片、视频、文件等媒体消息）。
+func isMediaMessage(msg *Message) bool {
+	if msg == nil || msg.Text != "" {
+		return false
+	}
+	return len(msg.Photo) > 0 || msg.Video != nil || msg.Animation != nil ||
+		msg.Document != nil || msg.Audio != nil || msg.Voice != nil
+}
+
+// Edit 修改按钮所在消息（或当前消息）的文字，可配合 WithKeyboard、WithMarkdownV2 等选项。
+// 目标是图片等媒体消息时自动改为修改说明文字；内容与原消息相同（Telegram 报 "message is not modified"）不算错误。
 func (c *Context) Edit(text string, opts ...SendOption) error {
 	o := collectOptions(opts)
 	if o.err != nil {
@@ -413,7 +567,13 @@ func (c *Context) Edit(text string, opts ...SendOption) error {
 	if base.ReplyMarkup, err = o.inlineMarkup(); err != nil {
 		return err
 	}
-	_, err = c.Bot.Request(EditMessageTextConfig{BaseEdit: base, Text: text, ParseMode: o.parseMode})
+	var config Chattable = EditMessageTextConfig{BaseEdit: base, Text: text, ParseMode: o.parseMode}
+	if base.InlineMessageID == "" && isMediaMessage(c.Msg()) {
+		config = EditMessageCaptionConfig{BaseEdit: base, Caption: text, ParseMode: o.parseMode}
+	}
+	if _, err = c.Bot.Request(config); IsMessageNotModified(err) {
+		return nil
+	}
 	return err
 }
 
@@ -433,7 +593,9 @@ func (c *Context) EditKeyboard(keyboard any) error {
 	if base.ReplyMarkup, err = o.inlineMarkup(); err != nil {
 		return err
 	}
-	_, err = c.Bot.Request(EditMessageReplyMarkupConfig{BaseEdit: base})
+	if _, err = c.Bot.Request(EditMessageReplyMarkupConfig{BaseEdit: base}); IsMessageNotModified(err) {
+		return nil
+	}
 	return err
 }
 

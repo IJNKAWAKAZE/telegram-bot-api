@@ -41,11 +41,6 @@ func DefaultDeniedText(reason Denial) string {
 	}
 }
 
-// callbackFunction 是旧版处理器签名，保留以兼容 NewXxxProcessor 系列方法。
-type callbackFunction = func(update Update) error
-
-type waitContextCallback = func(update Update, data any) error
-
 type matchRoute struct {
 	match   func(*Context) bool
 	handler HandlerFunc
@@ -153,7 +148,7 @@ func (b *Bot) botUsername() string {
 // ---------------------------------------------------------------------------
 // 中间件与分组
 
-// Use 添加全局中间件，作用于所有处理器（包括旧版 NewXxxProcessor 注册的处理器），按添加顺序由外到内执行。
+// Use 添加全局中间件，作用于所有处理器，按添加顺序由外到内执行。
 // 需要在 Run/Serve 之前调用。
 func (b *Bot) Use(mw ...Middleware) {
 	b.middlewares = append(b.middlewares, mw...)
@@ -371,139 +366,9 @@ func chatTypeOnly(allowed func(*Chat) bool) Middleware {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// 旧版注册方法（保持兼容）
-
-func legacy(f callbackFunction) HandlerFunc {
-	if f == nil {
-		panic("tgbotapi: handler is nil")
-	}
-	return func(c *Context) error { return f(c.Update) }
-}
-
-func legacyMatch(match func(Update) bool) func(*Context) bool {
-	return func(c *Context) bool { return match(c.Update) }
-}
-
-// NewProcessor 注册通用处理器。新代码推荐使用 Handle。
-func (b *Bot) NewProcessor(match func(Update) bool, processor func(update Update) error) {
-	b.Handle(legacyMatch(match), legacy(processor))
-}
-
-// NewObserverProcessor 注册观察者。新代码推荐使用 Observe。
-func (b *Bot) NewObserverProcessor(match func(Update) bool, processor func(update Update) error) {
-	b.Observe(legacyMatch(match), legacy(processor))
-}
-
-// NewMemberProcessor 注册新成员处理器。新代码推荐使用 OnNewMember。
-func (b *Bot) NewMemberProcessor(processor func(update Update) error) {
-	b.OnNewMember(legacy(processor))
-}
-
-// JoinRequestProcessor 注册入群申请处理器。新代码推荐使用 OnJoinRequest。
-func (b *Bot) JoinRequestProcessor(processor func(update Update) error) {
-	b.OnJoinRequest(legacy(processor))
-}
-
-// LeftMemberProcessor 注册离群处理器。新代码推荐使用 OnLeftMember。
-func (b *Bot) LeftMemberProcessor(processor func(update Update) error) {
-	b.OnLeftMember(legacy(processor))
-}
-
-// NewCallBackProcessor 注册回调查询处理器（不会自动应答）。新代码推荐使用 Callback。
-func (b *Bot) NewCallBackProcessor(callBackType string, processor func(update Update) error) {
-	b.InitMap()
-	setRoute(b.callbacks, callBackType, legacy(processor))
-}
-
-// NewCommandProcessor 注册命令处理器。新代码推荐使用 Command。
-func (b *Bot) NewCommandProcessor(command string, processor func(update Update) error) {
-	b.Command(command, legacy(processor))
-}
-
-// NewPrivateCommandProcessor 注册私聊命令处理器。新代码推荐使用 PrivateCommand。
-func (b *Bot) NewPrivateCommandProcessor(command string, processor func(update Update) error) {
-	b.PrivateCommand(command, legacy(processor))
-}
-
-// NewWaitMessageProcessor 注册等待消息处理器。新代码推荐使用 Wait。
-func (b *Bot) NewWaitMessageProcessor(waitMessage string, processor func(update Update) error) {
-	b.Wait(waitMessage, legacy(processor))
-}
-
-// NewWaitContextProcessor 注册可以接收等待上下文数据的处理器。新代码推荐使用 Wait 和 Context.WaitData。
-func (b *Bot) NewWaitContextProcessor(waitMessage string, processor func(update Update, data any) error) {
-	if processor == nil {
-		panic("tgbotapi: handler is nil")
-	}
-	b.Wait(waitMessage, func(c *Context) error { return processor(c.Update, c.waitData) })
-}
-
-// NewPhotoMessageProcessor 注册图片命令处理器。新代码推荐使用 PhotoCommand。
-func (b *Bot) NewPhotoMessageProcessor(command string, processor func(update Update) error) {
-	b.PhotoCommand(command, legacy(processor))
-}
-
-// NewReplyMessageProcessor 注册回复命令处理器。新代码推荐使用 ReplyCommand。
-func (b *Bot) NewReplyMessageProcessor(command string, processor func(update Update) error) {
-	b.ReplyCommand(command, legacy(processor))
-}
-
-// NewInlineQueryProcessor 注册内联查询处理器。新代码推荐使用 Inline。
-func (b *Bot) NewInlineQueryProcessor(command string, processor callbackFunction) {
-	b.Inline(command, legacy(processor))
-}
-
-// RequireAdmin 包装旧版处理器，仅允许创建者或管理员调用。新代码推荐使用 AdminOnly 中间件。
-func (b *Bot) RequireAdmin(permissions uint16, processor callbackFunction) callbackFunction {
-	h := AdminOnly(permissions)(legacy(processor))
-	return func(update Update) error { return h(b.newContext(update)) }
-}
-
-// SetOwnerID 设置机器人所有者用户 ID。
-func (b *Bot) SetOwnerID(ownerID int64) {
-	b.OwnerID = ownerID
-}
-
 // IsOwner 检查用户是否为机器人所有者。
 func (b *Bot) IsOwner(userID int64) bool {
 	return b != nil && b.OwnerID != 0 && userID != 0 && b.OwnerID == userID
-}
-
-// RequireOwner 包装旧版处理器，仅允许机器人所有者调用。新代码推荐使用 OwnerOnly 中间件。
-func (b *Bot) RequireOwner(processor callbackFunction) callbackFunction {
-	h := OwnerOnly()(legacy(processor))
-	return func(update Update) error { return h(b.newContext(update)) }
-}
-
-// NewOwnerCommandProcessor 注册仅机器人所有者可用的命令处理器。
-func (b *Bot) NewOwnerCommandProcessor(command string, processor callbackFunction) {
-	b.Group(OwnerOnly()).Command(command, legacy(processor))
-}
-
-// NewOwnerPrivateCommandProcessor 注册仅机器人所有者可用的私聊命令处理器。
-func (b *Bot) NewOwnerPrivateCommandProcessor(command string, processor callbackFunction) {
-	b.Group(OwnerOnly()).PrivateCommand(command, legacy(processor))
-}
-
-// NewAdminCommandProcessor 注册仅管理员可用的命令处理器。
-func (b *Bot) NewAdminCommandProcessor(command string, processor callbackFunction) {
-	b.Group(AdminOnly(0)).Command(command, legacy(processor))
-}
-
-// NewAdminCommandProcessorWithPermissions 注册需要指定管理权限的命令处理器。
-func (b *Bot) NewAdminCommandProcessorWithPermissions(command string, permissions uint16, processor callbackFunction) {
-	b.Group(AdminOnly(permissions)).Command(command, legacy(processor))
-}
-
-// NewAdminPrivateCommandProcessor 注册仅管理员可用的私聊命令处理器。
-func (b *Bot) NewAdminPrivateCommandProcessor(command string, processor callbackFunction) {
-	b.Group(AdminOnly(0)).PrivateCommand(command, legacy(processor))
-}
-
-// NewAdminPrivateCommandProcessorWithPermissions 注册需要指定管理权限的私聊命令处理器。
-func (b *Bot) NewAdminPrivateCommandProcessorWithPermissions(command string, permissions uint16, processor callbackFunction) {
-	b.Group(AdminOnly(permissions)).PrivateCommand(command, legacy(processor))
 }
 
 // ---------------------------------------------------------------------------
@@ -545,15 +410,6 @@ func (b *Bot) HasWaitMessage(userID int64) bool {
 
 // DefaultEphemeralCallbackTTL 是临时回调的默认过期时间。
 const DefaultEphemeralCallbackTTL = 5 * time.Minute
-
-// RegisterEphemeralCallback 注册一个用随机 ID 标识的临时回调（旧版签名）。
-// 返回的 ID 可作为 callback_data；ttl 小于等于 0 时不会过期；指定 userID 时只有该用户点击有效。
-func (b *Bot) RegisterEphemeralCallback(handler callbackFunction, ttl time.Duration, userID ...int64) (string, error) {
-	if handler == nil {
-		return "", errors.New("tgbotapi: ephemeral callback handler is nil")
-	}
-	return b.RegisterEphemeral(legacy(handler), ttl, userID...)
-}
 
 // RegisterEphemeral 注册一个一次性回调处理器，返回可作为 callback_data 的随机 ID。
 func (b *Bot) RegisterEphemeral(handler HandlerFunc, ttl time.Duration, userID ...int64) (string, error) {

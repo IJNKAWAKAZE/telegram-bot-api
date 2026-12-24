@@ -12,38 +12,6 @@ import (
 	"time"
 )
 
-var (
-	defaultBotMu sync.RWMutex
-	defaultBot   *BotAPI
-)
-
-func setDefaultBot(api *BotAPI) {
-	defaultBotMu.Lock()
-	defaultBot = api
-	defaultBotMu.Unlock()
-}
-
-func getDefaultBot() *BotAPI {
-	defaultBotMu.RLock()
-	defer defaultBotMu.RUnlock()
-	return defaultBot
-}
-
-func chooseBot(apis ...*BotAPI) *BotAPI {
-	for _, api := range apis {
-		if api != nil {
-			return api
-		}
-	}
-
-	return getDefaultBot()
-}
-
-const (
-	NoMessagesPermission = "noMessagesPermission" // 无消息权限
-	AllPermissions       = "allPermissions"       // 全部权限
-)
-
 // CallbackData 表示按逗号分隔的回调查询数据。
 type CallbackData []string
 
@@ -247,41 +215,6 @@ func convertAdminRightToInt(chatMember ChatMember) uint16 {
 	return result
 }
 
-// RestrictChatMember 修改用户权限
-func (bot *BotAPI) RestrictChatMember(chatId, userId int64, permissionType string) (bool, error) {
-	var permissions *ChatPermissions
-
-	switch permissionType {
-	case NoMessagesPermission:
-		permissions = &ChatPermissions{
-			CanSendMessages: false,
-		}
-	case AllPermissions:
-		permissions = &ChatPermissions{
-			CanSendMessages:       true,
-			CanSendMediaMessages:  true,
-			CanSendPolls:          true,
-			CanSendOtherMessages:  true,
-			CanAddWebPagePreviews: true,
-			CanInviteUsers:        true,
-			CanChangeInfo:         true,
-			CanPinMessages:        true,
-			CanEditTag:            true,
-		}
-	default:
-		return false, fmt.Errorf("tgbotapi: unknown permission type %q", permissionType)
-	}
-
-	restrictChatMemberConfig := RestrictChatMemberConfig{
-		Permissions: permissions,
-		ChatMemberConfig: ChatMemberConfig{
-			ChatID: chatId,
-			UserID: userId,
-		},
-	}
-	return bot.requestBool(restrictChatMemberConfig)
-}
-
 // RestrictMember 把用户在群内的权限设置为 permissions，until 为零值时永久生效。
 func (bot *BotAPI) RestrictMember(chatID, userID int64, permissions ChatPermissions, until time.Time) (bool, error) {
 	config := RestrictChatMemberConfig{
@@ -442,14 +375,13 @@ func (u *User) FullName() string {
 }
 
 // Delete 删除消息
-func (m *Message) Delete(apis ...*BotAPI) (*APIResponse, error) {
+func (m *Message) Delete(api *BotAPI) (*APIResponse, error) {
 	if m == nil || m.Chat == nil {
 		return nil, errors.New("tgbotapi: message or chat is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return nil, errors.New("tgbotapi: no bot API available")
+		return nil, errors.New("tgbotapi: bot API is nil")
 	}
 
 	delMsg := NewDeleteMessage(m.Chat.ID, m.MessageID)
@@ -457,14 +389,13 @@ func (m *Message) Delete(apis ...*BotAPI) (*APIResponse, error) {
 }
 
 // Delete 删除回调消息
-func (c *CallbackQuery) Delete(apis ...*BotAPI) (*APIResponse, error) {
+func (c *CallbackQuery) Delete(api *BotAPI) (*APIResponse, error) {
 	if c == nil || c.Message == nil || c.Message.Chat == nil {
 		return nil, errors.New("tgbotapi: callback query or message chat is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return nil, errors.New("tgbotapi: no bot API available")
+		return nil, errors.New("tgbotapi: bot API is nil")
 	}
 
 	delMsg := NewDeleteMessage(c.Message.Chat.ID, c.Message.MessageID)
@@ -472,14 +403,13 @@ func (c *CallbackQuery) Delete(apis ...*BotAPI) (*APIResponse, error) {
 }
 
 // Answer 回调响应
-func (c *CallbackQuery) Answer(showAlert bool, text string, apis ...*BotAPI) (*APIResponse, error) {
+func (c *CallbackQuery) Answer(showAlert bool, text string, api *BotAPI) (*APIResponse, error) {
 	if c == nil {
 		return nil, errors.New("tgbotapi: callback query is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return nil, errors.New("tgbotapi: no bot API available")
+		return nil, errors.New("tgbotapi: bot API is nil")
 	}
 
 	answer := NewCallback(c.ID, text)
@@ -528,29 +458,52 @@ func (bot *BotAPI) SendChatAction(chatID int64, action string) (bool, error) {
 	return bot.requestBool(NewChatAction(chatID, action))
 }
 
-// Reply 回复消息，使用默认 Bot 或通过参数指定的 Bot。
-func (m *Message) Reply(text string, apis ...*BotAPI) (Message, error) {
+// chatActionInterval 是刷新聊天状态的间隔：Telegram 的状态约 5 秒后失效。
+const chatActionInterval = 4 * time.Second
+
+// KeepChatAction 持续显示"正在输入""正在上传图片"等聊天状态，直到调用返回的 stop。
+// 适合取数、渲染图片等耗时操作：
+//
+//	defer bot.KeepChatAction(chatID, tgbotapi.ChatUploadPhoto)()
+func (bot *BotAPI) KeepChatAction(chatID int64, action string) (stop func()) {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(chatActionInterval)
+		defer ticker.Stop()
+		for {
+			_, _ = bot.SendChatAction(chatID, action)
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { close(done) }) }
+}
+
+// Reply 用指定的 BotAPI 回复消息。
+func (m *Message) Reply(text string, api *BotAPI) (Message, error) {
 	if m == nil || m.Chat == nil {
 		return Message{}, errors.New("tgbotapi: message or chat is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return Message{}, errors.New("tgbotapi: no bot API available")
+		return Message{}, errors.New("tgbotapi: bot API is nil")
 	}
 
 	return api.ReplyText(m.Chat.ID, m.MessageID, text)
 }
 
 // ReplyMarkdownV2 以 MarkdownV2 格式回复消息。
-func (m *Message) ReplyMarkdownV2(text string, apis ...*BotAPI) (Message, error) {
+func (m *Message) ReplyMarkdownV2(text string, api *BotAPI) (Message, error) {
 	if m == nil || m.Chat == nil {
 		return Message{}, errors.New("tgbotapi: message or chat is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return Message{}, errors.New("tgbotapi: no bot API available")
+		return Message{}, errors.New("tgbotapi: bot API is nil")
 	}
 
 	message := NewMessage(m.Chat.ID, text)
@@ -607,63 +560,15 @@ func (bot *BotAPI) DeleteMessageAfter(chatID int64, messageID int64, delay time.
 }
 
 // DeleteAfter 延迟删除当前消息。
-func (m *Message) DeleteAfter(delay time.Duration, apis ...*BotAPI) error {
+func (m *Message) DeleteAfter(delay time.Duration, api *BotAPI) error {
 	if m == nil || m.Chat == nil {
 		return errors.New("tgbotapi: message or chat is nil")
 	}
 
-	api := chooseBot(apis...)
 	if api == nil {
-		return errors.New("tgbotapi: no bot API available")
+		return errors.New("tgbotapi: bot API is nil")
 	}
 
 	api.DeleteMessageAfter(m.Chat.ID, m.MessageID, delay)
 	return nil
-}
-
-// MessageCleaner 在后台批量调度延迟删除消息。
-type MessageCleaner struct {
-	api  *BotAPI
-	once sync.Once
-	stop chan struct{}
-	wg   sync.WaitGroup
-}
-
-// NewMessageCleaner 创建消息清理器。
-func NewMessageCleaner(api *BotAPI) *MessageCleaner {
-	return &MessageCleaner{api: api, stop: make(chan struct{})}
-}
-
-// DeleteAfter 在指定延迟后删除消息。
-func (c *MessageCleaner) DeleteAfter(chatID int64, messageID int64, delay time.Duration) {
-	if c == nil || c.api == nil || delay < 0 {
-		return
-	}
-
-	c.wg.Add(1)
-	go func() {
-		defer c.wg.Done()
-		timer := time.NewTimer(delay)
-		defer timer.Stop()
-
-		select {
-		case <-timer.C:
-			_, _ = c.api.Request(NewDeleteMessage(chatID, messageID))
-		case <-c.stop:
-		}
-	}()
-}
-
-// Close 停止等待中的删除任务。
-func (c *MessageCleaner) Close() {
-	if c == nil {
-		return
-	}
-
-	c.once.Do(func() {
-		if c.stop != nil {
-			close(c.stop)
-		}
-	})
-	c.wg.Wait()
 }

@@ -4238,11 +4238,6 @@ type AreaPosition struct {
 	CornerRadiusPercentage float64 `json:"corner_radius_percentage"`
 }
 
-// StoryAreaPosition 是 AreaPosition 的旧名称。
-//
-// Deprecated: Bot API 10.4 将 StoryAreaPosition 重命名为 AreaPosition，请改用 AreaPosition。
-type StoryAreaPosition = AreaPosition
-
 // LocationAddress 描述位置的物理地址
 type LocationAddress struct {
 	// CountryCode 位置所在国家/地区的两个字母的 ISO 3166-1 alpha-2 国家/地区代码

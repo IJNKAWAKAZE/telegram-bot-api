@@ -150,7 +150,7 @@ func TestChatShareThemeUnion(t *testing.T) {
 	if custom, ok := theme.Emojis[1].Value.(*EmojiTypeCustomEmoji); !ok || custom.CustomEmojiID != "123" {
 		t.Fatalf("emoji[1] = %#v", theme.Emojis[1].Value)
 	}
-	var position StoryAreaPosition = info.TonWalletCard.Stickers[0].Position
+	var position AreaPosition = info.TonWalletCard.Stickers[0].Position
 	if position.HeightPercentage != 4 {
 		t.Fatalf("position = %#v", position)
 	}
@@ -388,9 +388,5 @@ func TestCommonSendParamsPerMethod(t *testing.T) {
 	}
 	if _, ok := params["switch_pm_text"]; ok {
 		t.Fatal("switch_pm_text must not be sent any more")
-	}
-
-	if (ChatMemberCountConfig{}).method() != "getChatMemberCount" {
-		t.Fatal("ChatMemberCountConfig should call getChatMemberCount")
 	}
 }

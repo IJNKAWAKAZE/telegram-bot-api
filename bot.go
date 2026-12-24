@@ -3,6 +3,7 @@
 package tgbotapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,7 +34,12 @@ type BotAPI struct {
 	// 调用 getMe 后缓存的机器人信息。
 	Self BotFullInfo `json:"-"`
 	// 用于请求 Telegram API 的 HTTP 客户端。
-	Client          HTTPClient `json:"-"`
+	Client HTTPClient `json:"-"`
+	// MaxRetries 是被 Telegram 限流（429）时自动重试的次数，NewBotAPI 默认设为 DefaultMaxRetries；0 表示不重试。
+	MaxRetries int `json:"-"`
+	// MaxRetryWait 是单次重试最多愿意等待的时间；Telegram 要求等待更久时直接返回错误。<=0 时使用 DefaultMaxRetryWait。
+	MaxRetryWait time.Duration `json:"-"`
+
 	shutdownChannel chan interface{}
 	shutdownOnce    sync.Once
 
@@ -64,6 +70,7 @@ func NewBotAPIWithClient(token, apiEndpoint string, client HTTPClient) (*BotAPI,
 		Token:           token,
 		Client:          client,
 		Buffer:          100,
+		MaxRetries:      DefaultMaxRetries,
 		shutdownChannel: make(chan interface{}),
 
 		apiEndpoint: apiEndpoint,
@@ -75,7 +82,6 @@ func NewBotAPIWithClient(token, apiEndpoint string, client HTTPClient) (*BotAPI,
 	}
 
 	bot.Self = self
-	setDefaultBot(bot)
 	return bot, nil
 }
 
@@ -327,40 +333,68 @@ func hasFilesNeedingUpload(files []RequestFile) bool {
 
 // Request 将 Chattable 发送到 Telegram，并返回 APIResponse。
 func (bot *BotAPI) Request(c Chattable) (*APIResponse, error) {
+	for attempt := 0; ; attempt++ {
+		resp, replayable, err := bot.requestOnce(c)
+		wait, retry := bot.retryWait(err, attempt, replayable)
+		if !retry {
+			return resp, err
+		}
+		if bot.Debug {
+			log.Printf("Endpoint: %s, rate limited, retrying in %s\n", c.method(), wait)
+		}
+		time.Sleep(wait)
+	}
+}
+
+// requestOnce 发出一次请求。replayable 表示请求可以原样重发（没有只能读取一次的 FileReader）。
+func (bot *BotAPI) requestOnce(c Chattable) (resp *APIResponse, replayable bool, err error) {
 	params, err := c.params()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	if t, ok := c.(Fileable); ok {
 		files := filterRequestFiles(t.files())
 
-		// 如果我们有需要上传的文件，我们应该委托
-		// 请求上传文件。
+		// 有需要上传的文件时改用 multipart 上传。
 		if hasFilesNeedingUpload(files) {
-			return bot.UploadFiles(t.method(), params, files)
+			replayable = true
+			for _, file := range files {
+				switch file.Data.(type) {
+				case FileReader, *FileReader:
+					replayable = false
+				}
+			}
+			resp, err = bot.UploadFiles(t.method(), params, files)
+			return resp, replayable, err
 		}
 
-		// 但是，如果没有要上传的文件，则可能会出现以下情况
-		// 需要将其转换为参数。
+		// 不需要上传的文件（file_id、URL）直接作为参数发送。
 		for _, file := range files {
 			params[file.Name] = file.Data.SendData()
 		}
 	}
 
-	return bot.MakeRequest(c.method(), params)
+	resp, err = bot.MakeRequest(c.method(), params)
+	return resp, true, err
 }
 
-// Send 将发送一个 Chattable 项目到 Telegram 并提供
-// 返回消息。
+// Send 发送 Chattable 并把结果解析为 Message。
+// 结果不是消息对象的方法（deleteMessage、sendChatAction 等返回 true，sendMediaGroup 返回数组）
+// 成功时返回空 Message 和 nil，不会再报解析错误。
 func (bot *BotAPI) Send(c Chattable) (Message, error) {
 	resp, err := bot.Request(c)
 	if err != nil {
 		return Message{}, err
 	}
 
+	result := bytes.TrimSpace(resp.Result)
+	if len(result) == 0 || result[0] != '{' {
+		return Message{}, nil
+	}
+
 	var message Message
-	err = json.Unmarshal(resp.Result, &message)
+	err = json.Unmarshal(result, &message)
 
 	return message, err
 }
@@ -602,21 +636,6 @@ func (bot *BotAPI) GetChatAdministrators(config ChatAdministratorsConfig) ([]Cha
 	return members, err
 }
 
-// GetChatMembersCount 获取聊天中的用户数量。实际请求 getChatMemberCount。
-//
-// Deprecated: Telegram 已移除 getChatMembersCount，请改用 GetChatMemberCount。
-func (bot *BotAPI) GetChatMembersCount(config ChatMemberCountConfig) (int, error) {
-	resp, err := bot.Request(config)
-	if err != nil {
-		return -1, err
-	}
-
-	var count int
-	err = json.Unmarshal(resp.Result, &count)
-
-	return count, err
-}
-
 // 使用此方法获取有关聊天成员的信息。仅当机器人是聊天中的管理员时，该方法才保证对其他用户有效。成功时返回 ChatMember 对象
 func (bot *BotAPI) GetChatMember(config GetChatMemberConfig) (ChatMember, error) {
 	resp, err := bot.Request(config)
@@ -756,29 +775,21 @@ func (bot *BotAPI) GetMyDefaultAdministratorRights(config GetMyDefaultAdministra
 // EscapeText 接受输入文本和转义 Telegram 标记符号。
 // 通过这种方式，我们可以发送文本而不必担心必须手动转义字符。
 // 请注意，您不必在输入文本中包含格式样式，否则它也会被转义。
-// 如果出现错误，将返回空字符串。
+// parseMode 不是已知的解析模式时原样返回 text。
 //
 // parseMode 是文本格式化模式（ModeMarkdown、ModeMarkdownV2 或 ModeHTML）
 // text 是将要转义的输入字符串
 func EscapeText(parseMode string, text string) string {
-	var replacer *strings.Replacer
-
-	if parseMode == ModeHTML {
-		replacer = strings.NewReplacer("<", "&lt;", ">", "&gt;", "&", "&amp;")
-	} else if parseMode == ModeMarkdown {
-		replacer = strings.NewReplacer("_", "\\_", "*", "\\*", "`", "\\`", "[", "\\[")
-	} else if parseMode == ModeMarkdownV2 {
-		replacer = strings.NewReplacer(
-			"_", "\\_", "*", "\\*", "[", "\\[", "]", "\\]", "(",
-			"\\(", ")", "\\)", "~", "\\~", "`", "\\`", ">", "\\>",
-			"#", "\\#", "+", "\\+", "-", "\\-", "=", "\\=", "|",
-			"\\|", "{", "\\{", "}", "\\}", ".", "\\.", "!", "\\!",
-		)
-	} else {
-		return ""
+	switch parseMode {
+	case ModeHTML:
+		return htmlEscaper.Replace(text)
+	case ModeMarkdown:
+		return markdownEscaper.Replace(text)
+	case ModeMarkdownV2:
+		return markdownV2Escaper.Replace(text)
+	default:
+		return text
 	}
-
-	return replacer.Replace(text)
 }
 
 // AnswerChatJoinRequestQuery 使用此方法处理收到的聊天加入请求查询。成功则返回 True

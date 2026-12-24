@@ -1841,7 +1841,7 @@ type InlineConfig struct {
 	InlineQueryID string `json:"inline_query_id"`
 	// Results 内联查询的 JSON 序列化结果数组
 	Results []interface{} `json:"results"`
-	// CacheTime 回调查询结果可以在客户端缓存的最长时间（以秒为单位）。 Telegram 应用程序将从 3.14 版本开始支持缓存。默认为 0
+	// CacheTime 内联查询结果可以在服务器端缓存的最长时间（以秒为单位）。始终会发送给 Telegram，零值表示不缓存
 	CacheTime int `json:"cache_time"`
 	// IsPersonal 如果结果可以仅针对发送查询的用户缓存在服务器端，则传递 True。默认情况下，结果可能会返回给发送相同查询的任何用户
 	IsPersonal bool `json:"is_personal"`
@@ -1863,7 +1863,7 @@ func (config InlineConfig) params() (Params, error) {
 	params := make(Params)
 
 	params["inline_query_id"] = config.InlineQueryID
-	params.AddNonZero("cache_time", config.CacheTime)
+	params["cache_time"] = strconv.Itoa(config.CacheTime) // 始终发送：省略时 Telegram 会按默认的 300 秒缓存
 	params.AddBool("is_personal", config.IsPersonal)
 	params.AddNonEmpty("next_offset", config.NextOffset)
 	button := config.Button
@@ -2224,18 +2224,6 @@ type ChatInfoConfig struct {
 
 func (ChatInfoConfig) method() string {
 	return "getChat"
-}
-
-// ChatMemberCountConfig 包含有关获取聊天中的用户数量的信息。
-//
-// Deprecated: Telegram 已移除 getChatMembersCount，该配置现在请求 getChatMemberCount；请改用 GetChatMemberCountConfig。
-type ChatMemberCountConfig struct {
-	// ChatConfig 嵌入基础配置。
-	ChatConfig
-}
-
-func (ChatMemberCountConfig) method() string {
-	return "getChatMemberCount"
 }
 
 // ChatAdministratorsConfig 包含有关获取聊天管理员的信息。
@@ -2997,46 +2985,6 @@ func (config DeleteStickerConfig) params() (Params, error) {
 	params["sticker"] = config.Sticker
 
 	return params, nil
-}
-
-// SetStickerSetThumbConfig 允许您设置贴纸集的缩略图。
-//
-// Deprecated: use SetStickerSetThumbnailConfig instead.
-type SetStickerSetThumbConfig struct {
-	// Name 机器人的名字
-	Name string
-	// UserID 目标用户的唯一标识符
-	UserID int64
-	// Thumb 字段说明待补充。
-	Thumb RequestFileData
-	// Format 添加的贴纸的格式必须是“静态”（对于 .WEBP 或 .PNG 图像）、“动画”（对于 .TGS 动画）、“视频”（对于 .WEBM 视频）之一；对应 JSON 协议字面量依次为 `static`、`animated`、`video`
-	Format string
-}
-
-func (config SetStickerSetThumbConfig) method() string {
-	return "setStickerSetThumbnail"
-}
-
-func (config SetStickerSetThumbConfig) params() (Params, error) {
-	format := config.Format
-	if format == "" {
-		format = "static"
-	}
-	return (SetStickerSetThumbnailConfig{
-		Name:      config.Name,
-		UserID:    config.UserID,
-		Thumbnail: config.Thumb,
-		Format:    format,
-	}).params()
-}
-
-func (config SetStickerSetThumbConfig) files() []RequestFile {
-	return (SetStickerSetThumbnailConfig{
-		Name:      config.Name,
-		UserID:    config.UserID,
-		Thumbnail: config.Thumb,
-		Format:    config.Format,
-	}).files()
 }
 
 // SetChatStickerSetConfig 允许您为超级组设置贴纸集。
