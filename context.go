@@ -26,6 +26,13 @@ func (b *Bot) newContext(u Update) *Context {
 	return &Context{Update: u, Bot: b}
 }
 
+// NewContext 为一次更新创建 Context。Run/Serve 会自动创建，通常只在测试里直接调用处理器时需要：
+//
+//	err := MyHandler(bot.NewContext(update))
+func (b *Bot) NewContext(u Update) *Context {
+	return b.newContext(u)
+}
+
 // API 返回底层 BotAPI，用于调用 Context 没有封装的方法。
 func (c *Context) API() *BotAPI { return c.Bot.BotAPI }
 
