@@ -272,3 +272,103 @@ func TestInlineAnswerAlwaysSendsCacheTime(t *testing.T) {
 		t.Fatalf("answerInlineQuery = %+v", got)
 	}
 }
+
+func TestWaitStateExpires(t *testing.T) {
+	r := newRecorder(t)
+	b := r.bot()
+	var got []string
+	b.Wait("token", func(c *Context) error { got = append(got, "wait:"+c.Text()); return nil })
+	b.Handle(func(c *Context) bool { return false }, func(*Context) error { return nil })
+
+	// 过期后用户的消息不再进入等待处理器
+	b.SetWaitMessageFor(7, "token", 30*time.Millisecond)
+	if !b.HasWaitMessage(7) {
+		t.Fatal("wait state should exist before it expires")
+	}
+	time.Sleep(60 * time.Millisecond)
+	if b.HasWaitMessage(7) {
+		t.Fatal("wait state should be gone after it expires")
+	}
+	b.SetWaitMessageFor(7, "token", 30*time.Millisecond)
+	time.Sleep(60 * time.Millisecond)
+	b.handleUpdate(textUpdate(7, "private", "late", 7))
+	if len(got) != 0 {
+		t.Fatalf("expired wait was handled: %v", got)
+	}
+
+	// 默认有效期内正常进入；负数表示永不过期
+	b.SetWaitMessage(7, "token")
+	if state, ok, _ := b.WaitStore.Get(7); !ok || time.Until(state.ExpiresAt) < DefaultWaitTTL-time.Minute {
+		t.Fatalf("default ttl not applied: %+v", state)
+	}
+	b.handleUpdate(textUpdate(7, "private", "in time", 7))
+	b.SetWaitMessageFor(7, "token", -1)
+	if state, _, _ := b.WaitStore.Get(7); !state.ExpiresAt.IsZero() {
+		t.Fatalf("negative ttl must never expire: %+v", state)
+	}
+	b.handleUpdate(textUpdate(7, "private", "forever", 7))
+	if strings.Join(got, ",") != "wait:in time,wait:forever" {
+		t.Fatalf("got %v", got)
+	}
+
+	// Bot.WaitTTL 作为默认值，内存存储在写入时清掉过期状态
+	b.WaitTTL = 20 * time.Millisecond
+	b.SetWaitMessage(8, "token")
+	time.Sleep(40 * time.Millisecond)
+	b.SetWaitMessage(9, "token")
+	if _, ok, _ := b.WaitStore.Get(8); ok {
+		t.Fatal("expired state should be swept on Set")
+	}
+}
+
+// connectServer 前 fails 次 getMe 返回 body（为空时直接断开连接），之后成功。
+func connectServer(t *testing.T, fails int32, status int, body string) (string, *atomic.Int32) {
+	t.Helper()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if hits.Add(1) <= fails {
+			if body == "" {
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				conn.Close()
+				return
+			}
+			w.WriteHeader(status)
+			fmt.Fprint(w, body)
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"result":{"id":1,"is_bot":true,"first_name":"T","username":"test_bot"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/bot%s/%s", &hits
+}
+
+func TestConnectRetries(t *testing.T) {
+	fast := func(endpoint string) ConnectOptions {
+		return ConnectOptions{APIEndpoint: endpoint, Interval: 10 * time.Millisecond}
+	}
+
+	// 网络错误和网关返回的非 JSON 响应会重试
+	endpoint, hits := connectServer(t, 2, 0, "")
+	api, err := Connect("token", fast(endpoint))
+	if err != nil || api.Self.UserName != "test_bot" || hits.Load() != 3 {
+		t.Fatalf("network error: api = %v, err = %v, hits = %d", api, err, hits.Load())
+	}
+	endpoint, hits = connectServer(t, 1, 502, "<html>Bad Gateway</html>")
+	if _, err := Connect("token", fast(endpoint)); err != nil || hits.Load() != 2 {
+		t.Fatalf("bad gateway: err = %v, hits = %d", err, hits.Load())
+	}
+
+	// token 无效立即返回，不重试
+	endpoint, hits = connectServer(t, 99, 401, `{"ok":false,"error_code":401,"description":"Unauthorized"}`)
+	if _, err := Connect("token", fast(endpoint)); err == nil || hits.Load() != 1 {
+		t.Fatalf("unauthorized: err = %v, hits = %d", err, hits.Load())
+	}
+
+	// 次数用尽后返回最后一次的错误
+	endpoint, hits = connectServer(t, 99, 0, "")
+	o := fast(endpoint)
+	o.Attempts = 3
+	if _, err := Connect("token", o); err == nil || hits.Load() != 3 {
+		t.Fatalf("exhausted: err = %v, hits = %d", err, hits.Load())
+	}
+}

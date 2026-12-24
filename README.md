@@ -65,7 +65,16 @@ func main() {
 }
 ```
 
-`NewBotAPI` 会立即调用 `getMe` 获取机器人信息；失败时返回错误，可以提前发现 token 或网络问题。
+`NewBotAPI` 会立即调用 `getMe` 获取机器人信息。启动时网络还没就绪、代理没起来或 Telegram 暂时不可用时，会每 3 秒重试一次、最多尝试 5 次；token 无效这类不会自行恢复的错误立即返回。需要调整时使用 `Connect`：
+
+```go
+bot, err := tgbotapi.Connect(token, tgbotapi.ConnectOptions{
+	Client:   &http.Client{Timeout: 75 * time.Second}, // 可选，自定义代理或超时
+	Attempts: 20,                                       // 最多尝试次数，1 表示失败后立即返回
+	Interval: 5 * time.Second,
+	Context:  ctx,                                      // 可选，取消后停止重试
+})
+```
 
 从 Bot API 10.5 起，`getMe` 返回 `BotFullInfo`，`bot.Self` 也是 `BotFullInfo`。`bot.Self.ID`、`bot.Self.UserName` 等常用字段用法不变；`CanJoinGroups`、`SupportsInlineQueries` 等只属于机器人的字段已从 `User` 移到 `BotFullInfo`。
 
@@ -262,6 +271,7 @@ c.Delete()                // 删除当前消息
 c.DeleteAfter(time.Minute)
 
 c.Wait("setToken", data)  // 让该用户的下一条私聊消息进入 Wait("setToken") 处理器
+c.WaitFor("setToken", time.Minute, data) // 单独指定这次等待的有效期
 c.WaitData()              // 在 Wait 处理器中取回 data
 
 c.Set("account", acc)     // 中间件向处理器传值
@@ -344,6 +354,15 @@ handler.OnDenied = func(c *tgbotapi.Context, reason tgbotapi.Denial) {
 handler.LogCommands = true // 打印"用户 X 执行了 Y 操作"，默认关闭
 ```
 
+### 等待状态的有效期
+
+用户超过有效期没有回复时，等待自动失效，之后发来的消息按普通消息处理，不会再被等待处理器接走。
+
+```go
+handler.WaitTTL = 5 * time.Minute // 默认 10 分钟（DefaultWaitTTL），小于 0 表示永不过期
+c.WaitFor("setToken", time.Minute) // 只改这一次；handler.SetWaitMessageFor(userID, key, ttl) 同理
+```
+
 ### 等待状态和延迟删除的存储
 
 等待状态（`Wait`/`SetWaitMessage`）和延迟删除（`DeleteAfter`/`DeleteLater`）默认存在内存里，重启后会丢失。需要持久化时，实现下面的接口并在 `Run` 之前赋值：
@@ -352,6 +371,8 @@ handler.LogCommands = true // 打印"用户 X 执行了 Y 操作"，默认关闭
 handler.WaitStore = myRedisWaitStore   // tgbotapi.WaitStore: Set / Get / Take / Delete
 handler.DeleteStore = myRedisDeleteStore // tgbotapi.DeleteStore: Add / PopDue
 ```
+
+`WaitState.ExpiresAt` 是等待的过期时间（零值表示不过期）。是否过期由 `Bot` 判断，自定义存储原样保存即可；Redis 实现可以用它给键设置 TTL，让过期状态自动清除。
 
 延迟删除由 `Run`/`Serve` 在后台每秒检查一次。使用持久化存储时，重启后到期的任务会继续执行。
 
@@ -535,6 +556,8 @@ me, err := bot.GetMe()
 - `InlineConfig.CacheTime` 现在始终发送，零值表示不缓存（以前零值会被省略，Telegram 按 300 秒缓存）。
 - `EscapeText` 的 MarkdownV2 模式现在会转义反斜杠；未知解析模式原样返回文本，而不是空字符串。
 - 被限流时默认自动重试，见"限流重试"。
+- 等待状态默认 10 分钟后过期（以前永不过期）；需要旧行为时设置 `handler.WaitTTL = -1`。
+- `NewBotAPI` 连不上 Telegram 时会重试几次再返回错误（以前立即返回）。
 
 ## 目录结构
 

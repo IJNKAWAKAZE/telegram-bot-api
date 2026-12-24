@@ -4,6 +4,7 @@ package tgbotapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,43 +47,100 @@ type BotAPI struct {
 	apiEndpoint string
 }
 
-// NewBotAPI 创建一个新的 BotAPI 实例。
+const (
+	// DefaultConnectAttempts 是创建 BotAPI 时连接 Telegram 的默认尝试次数。
+	DefaultConnectAttempts = 5
+	// DefaultConnectInterval 是两次连接尝试之间的默认间隔。
+	DefaultConnectInterval = 3 * time.Second
+)
+
+// ConnectOptions 是 Connect 的可选参数，零值即默认行为。
+type ConnectOptions struct {
+	// APIEndpoint 是 API 端点模板，为空时使用官方的 APIEndpoint；自建 Bot API 服务器时修改。
+	APIEndpoint string
+	// Client 是 HTTP 客户端，为 nil 时使用带超时的默认客户端；需要代理时传入自己的客户端。
+	Client HTTPClient
+	// Attempts 是连接 Telegram 的最多尝试次数，为 0 时使用 DefaultConnectAttempts；设为 1 则失败后立即返回。
+	Attempts int
+	// Interval 是两次尝试之间的间隔，为 0 时使用 DefaultConnectInterval。
+	Interval time.Duration
+	// Context 可选。取消后停止重试并返回 ctx.Err()。
+	Context context.Context
+}
+
+// NewBotAPI 创建一个新的 BotAPI 实例，并调用 getMe 确认 token 可用。
+// 网络不通或 Telegram 暂时不可用时会重试几次（见 Connect）；token 错误会立即返回。
 //
 // 它需要一个令牌，由 Telegram 上的 @BotFather（https://t.me/botfather）提供。
 func NewBotAPI(token string) (*BotAPI, error) {
-	return NewBotAPIWithClient(token, APIEndpoint, newDefaultHTTPClient())
+	return Connect(token, ConnectOptions{})
 }
 
-// NewBotAPIWithAPIEndpoint 创建一个新的 BotAPI 实例
-// 并允许您传递 API 端点。
-//
-// 它需要一个令牌，由 Telegram 上的 @BotFather（https://t.me/botfather）和 API 端点提供。
+// NewBotAPIWithAPIEndpoint 创建一个新的 BotAPI 实例并指定 API 端点。
 func NewBotAPIWithAPIEndpoint(token, apiEndpoint string) (*BotAPI, error) {
-	return NewBotAPIWithClient(token, apiEndpoint, newDefaultHTTPClient())
+	return Connect(token, ConnectOptions{APIEndpoint: apiEndpoint})
 }
 
-// NewBotAPIWithClient 创建一个新的 BotAPI 实例
-// 并允许您传递 http.Client。
-//
-// 它需要一个令牌，由 Telegram 上的 @BotFather（https://t.me/botfather）和 API 端点提供。
+// NewBotAPIWithClient 创建一个新的 BotAPI 实例并指定 API 端点和 HTTP 客户端。
 func NewBotAPIWithClient(token, apiEndpoint string, client HTTPClient) (*BotAPI, error) {
+	return Connect(token, ConnectOptions{APIEndpoint: apiEndpoint, Client: client})
+}
+
+// Connect 创建 BotAPI 并调用 getMe 确认可用。
+// 启动时网络还没就绪、代理没起来、Telegram 暂时不可用（网络错误、5xx、限流）时，
+// 按 Interval 间隔重试，最多尝试 Attempts 次；token 无效等不会自行恢复的错误立即返回。
+func Connect(token string, o ConnectOptions) (*BotAPI, error) {
+	if o.APIEndpoint == "" {
+		o.APIEndpoint = APIEndpoint
+	}
+	if o.Client == nil {
+		o.Client = newDefaultHTTPClient()
+	}
+	if o.Attempts <= 0 {
+		o.Attempts = DefaultConnectAttempts
+	}
+	if o.Interval <= 0 {
+		o.Interval = DefaultConnectInterval
+	}
+	if o.Context == nil {
+		o.Context = context.Background()
+	}
+
 	bot := &BotAPI{
 		Token:           token,
-		Client:          client,
+		Client:          o.Client,
 		Buffer:          100,
 		MaxRetries:      DefaultMaxRetries,
 		shutdownChannel: make(chan interface{}),
 
-		apiEndpoint: apiEndpoint,
+		apiEndpoint: o.APIEndpoint,
 	}
 
-	self, err := bot.GetMe()
-	if err != nil {
-		return nil, err
+	for attempt := 1; ; attempt++ {
+		self, err := bot.GetMe()
+		if err == nil {
+			bot.Self = self
+			return bot, nil
+		}
+		if attempt >= o.Attempts || !connectRetryable(err) {
+			return nil, err
+		}
+		log.Printf("tgbotapi: connect failed (attempt %d/%d), retrying in %s: %v\n", attempt, o.Attempts, o.Interval, err)
+		select {
+		case <-o.Context.Done():
+			return nil, o.Context.Err()
+		case <-time.After(o.Interval):
+		}
 	}
+}
 
-	bot.Self = self
-	return bot, nil
+// connectRetryable 判断连接失败后重试是否可能成功：Telegram 明确拒绝（token 无效等）时不重试。
+func connectRetryable(err error) bool {
+	apiErr, ok := AsAPIError(err)
+	if !ok {
+		return true // 网络错误、代理返回的非 JSON 响应等
+	}
+	return apiErr.Code >= 500 || apiErr.Code == 429
 }
 
 // SetAPIEndpoint 更改实例使用的 Telegram Bot API 端点。

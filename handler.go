@@ -70,6 +70,10 @@ type Bot struct {
 	// OnDenied 在中间件拒绝执行时调用；为 nil 时回调查询弹窗提示，消息则回复 DefaultDeniedText。
 	OnDenied func(c *Context, reason Denial)
 
+	// WaitTTL 是等待状态的有效期：用户超过这个时间没有回复，等待自动失效，之后的消息按普通消息处理。
+	// 为 0 时使用 DefaultWaitTTL，小于 0 表示永不过期。单次等待可以用 WaitFor / SetWaitMessageFor 另行指定。
+	WaitTTL time.Duration
+
 	// WaitStore 保存"等待用户下一条消息"的状态；为 nil 时使用内存存储（重启后丢失）。
 	WaitStore WaitStore
 	// DeleteStore 保存延迟删除任务；为 nil 时使用内存存储（重启后丢失）。
@@ -374,13 +378,28 @@ func (b *Bot) IsOwner(userID int64) bool {
 // ---------------------------------------------------------------------------
 // 等待消息
 
+// DefaultWaitTTL 是等待状态的默认有效期。
+const DefaultWaitTTL = 10 * time.Minute
+
 // SetWaitMessage 让该用户的下一条私聊消息交给 waitKey 对应的处理器，data 可在处理器中通过 WaitData 取回。
-// 等待状态不会过期，会一直保留到用户回复或调用 ClearWaitMessage。私聊中的命令优先于等待状态。
+// 等待在 Bot.WaitTTL 之后过期，也可以调用 ClearWaitMessage 提前取消。私聊中的命令优先于等待状态。
 func (b *Bot) SetWaitMessage(userID int64, waitKey string, data ...any) {
+	b.SetWaitMessageFor(userID, waitKey, b.WaitTTL, data...)
+}
+
+// SetWaitMessageFor 与 SetWaitMessage 相同，但单独指定这次等待的有效期：
+// ttl 为 0 时使用 DefaultWaitTTL，小于 0 表示永不过期。
+func (b *Bot) SetWaitMessageFor(userID int64, waitKey string, ttl time.Duration, data ...any) {
 	b.InitMap()
 	state := WaitState{Key: waitKey}
 	if len(data) > 0 {
 		state.Data = data[0]
+	}
+	if ttl == 0 {
+		ttl = DefaultWaitTTL
+	}
+	if ttl > 0 {
+		state.ExpiresAt = time.Now().Add(ttl)
 	}
 	if err := b.WaitStore.Set(userID, state); err != nil {
 		log.Printf("tgbotapi: save wait state failed: %v\n", err)
@@ -398,9 +417,13 @@ func (b *Bot) ClearWaitMessage(userID int64) {
 // HasWaitMessage 检查用户是否存在等待中的消息状态。
 func (b *Bot) HasWaitMessage(userID int64) bool {
 	b.InitMap()
-	_, ok, err := b.WaitStore.Get(userID)
+	state, ok, err := b.WaitStore.Get(userID)
 	if err != nil {
 		log.Printf("tgbotapi: load wait state failed: %v\n", err)
+	}
+	if ok && state.Expired(time.Now()) {
+		b.ClearWaitMessage(userID)
+		return false
 	}
 	return ok
 }
@@ -529,7 +552,7 @@ func (b *Bot) selectHandler(c *Context) (HandlerFunc, string) {
 				if err != nil {
 					log.Printf("tgbotapi: load wait state failed: %v\n", err)
 				}
-				if ok {
+				if ok && !state.Expired(time.Now()) {
 					h, exists := b.waits[state.Key]
 					if !exists {
 						log.Printf("tgbotapi: wait message processor %q not found\n", state.Key)

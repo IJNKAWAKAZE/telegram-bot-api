@@ -11,6 +11,14 @@ import (
 type WaitState struct {
 	Key  string // 等待处理器的注册名称。
 	Data any    // 可选。传给处理器的附带数据；持久化存储需要自行决定如何序列化。
+	// ExpiresAt 是过期时间，零值表示不过期。过期与否由 Bot 判断，存储只需原样保存；
+	// Redis 等实现可以用它设置键的 TTL，让过期状态自动清除。
+	ExpiresAt time.Time
+}
+
+// Expired 返回等待状态在 now 时是否已经过期。
+func (s WaitState) Expired(now time.Time) bool {
+	return !s.ExpiresAt.IsZero() && !now.Before(s.ExpiresAt)
 }
 
 // WaitStore 保存每个用户的等待状态。默认使用内存实现；
@@ -36,6 +44,13 @@ func NewMemoryWaitStore() *MemoryWaitStore {
 
 func (s *MemoryWaitStore) Set(userID int64, state WaitState) error {
 	s.mu.Lock()
+	// 顺便清掉已过期的状态，避免用户一直不回复时越积越多。
+	now := time.Now()
+	for id, old := range s.states {
+		if old.Expired(now) {
+			delete(s.states, id)
+		}
+	}
 	s.states[userID] = state
 	s.mu.Unlock()
 	return nil

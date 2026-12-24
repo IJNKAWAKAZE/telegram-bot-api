@@ -123,12 +123,18 @@ func (c *Context) Data() CallbackData {
 func (c *Context) WaitData() any { return c.waitData }
 
 // Wait 让当前用户的下一条私聊消息交给 key 对应的 Wait 处理器，data 可在处理器中通过 WaitData 取回。
+// 用户超过 Bot.WaitTTL 没有回复时等待自动失效。
 func (c *Context) Wait(key string, data ...any) error {
+	return c.WaitFor(key, c.Bot.WaitTTL, data...)
+}
+
+// WaitFor 与 Wait 相同，但单独指定这次等待的有效期：ttl 为 0 时使用 DefaultWaitTTL，小于 0 表示永不过期。
+func (c *Context) WaitFor(key string, ttl time.Duration, data ...any) error {
 	userID := c.UserID()
 	if userID == 0 {
 		return errors.New("tgbotapi: update has no sender")
 	}
-	c.Bot.SetWaitMessage(userID, key, data...)
+	c.Bot.SetWaitMessageFor(userID, key, ttl, data...)
 	return nil
 }
 
