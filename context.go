@@ -502,6 +502,9 @@ func (c *Context) AnswerInline(results ...interface{}) error {
 	if c.InlineQuery == nil {
 		return errors.New("tgbotapi: update is not an inline query")
 	}
+	if results == nil {
+		results = []interface{}{} // 没有结果时也要发送空数组，而不是 null
+	}
 	_, err := c.Bot.Request(InlineConfig{InlineQueryID: c.InlineQuery.ID, Results: results, IsPersonal: true})
 	return err
 }

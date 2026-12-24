@@ -391,3 +391,27 @@ func TestUnrestrictMemberLiftsAllRestrictions(t *testing.T) {
 		t.Fatalf("permissions = %s", permissions)
 	}
 }
+
+func TestScheduledDeleteRetries(t *testing.T) {
+	// 临时失败：放回存储稍后重试，并记下失败次数
+	api, hits := flakyServer(t, 99, `{"ok":false,"error_code":500,"description":"Internal Server Error"}`)
+	b := api.AddHandle()
+	b.deleteScheduled(ScheduledDelete{ChatID: 1, MessageID: 2})
+	due, _ := b.DeleteStore.PopDue(time.Now().Add(time.Hour))
+	if hits.Load() != 1 || len(due) != 1 || due[0].Attempts != 1 || time.Until(due[0].At) < deleteRetryDelay-time.Second {
+		t.Fatalf("hits = %d, rescheduled = %+v", hits.Load(), due)
+	}
+	// 试够次数后放弃
+	b.deleteScheduled(ScheduledDelete{ChatID: 1, MessageID: 2, Attempts: maxDeleteAttempts - 1})
+	if due, _ := b.DeleteStore.PopDue(time.Now().Add(time.Hour)); len(due) != 0 {
+		t.Fatalf("should give up, got %+v", due)
+	}
+
+	// 消息已经不在：不再重试
+	api, _ = flakyServer(t, 99, `{"ok":false,"error_code":400,"description":"Bad Request: message to delete not found"}`)
+	b = api.AddHandle()
+	b.deleteScheduled(ScheduledDelete{ChatID: 1, MessageID: 2})
+	if due, _ := b.DeleteStore.PopDue(time.Now().Add(time.Hour)); len(due) != 0 {
+		t.Fatalf("gone message should not be retried, got %+v", due)
+	}
+}

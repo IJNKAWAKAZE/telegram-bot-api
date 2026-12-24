@@ -85,6 +85,7 @@ type ScheduledDelete struct {
 	ChatID    int64
 	MessageID int64
 	At        time.Time
+	Attempts  int // 已经失败的次数，由 Bot 在重试时填写
 }
 
 // DeleteStore 保存延迟删除任务。默认使用内存实现；
@@ -128,8 +129,13 @@ func (s *MemoryDeleteStore) PopDue(now time.Time) ([]ScheduledDelete, error) {
 	return due, nil
 }
 
-// deleteTick 是检查到期删除任务的间隔。
-const deleteTick = time.Second
+const (
+	// deleteTick 是检查到期删除任务的间隔。
+	deleteTick = time.Second
+	// 删除因为网络等临时原因失败时，隔 deleteRetryDelay 再试，一共试 maxDeleteAttempts 次。
+	deleteRetryDelay  = 30 * time.Second
+	maxDeleteAttempts = 5
+)
 
 // DeleteLater 安排在 d 之后删除消息。任务保存在 Bot.DeleteStore 中，
 // 由 Run/Serve 在后台执行；使用持久化存储时，重启后未完成的任务会继续执行。
@@ -158,10 +164,25 @@ func (b *Bot) runDeleter(ctx context.Context) {
 				continue
 			}
 			for _, task := range due {
-				if _, err := b.Request(NewDeleteMessage(task.ChatID, task.MessageID)); err != nil && b.Debug {
-					log.Printf("tgbotapi: scheduled delete %d/%d failed: %v\n", task.ChatID, task.MessageID, err)
-				}
+				b.deleteScheduled(task)
 			}
 		}
+	}
+}
+
+// deleteScheduled 执行一条延迟删除。消息已经不在或不能再删时直接结束；其他失败放回存储稍后重试。
+func (b *Bot) deleteScheduled(task ScheduledDelete) {
+	_, err := b.Request(NewDeleteMessage(task.ChatID, task.MessageID))
+	if err == nil || IsMessageCantBeDeleted(err) {
+		return
+	}
+	task.Attempts++
+	if task.Attempts >= maxDeleteAttempts {
+		log.Printf("tgbotapi: give up deleting message %d/%d: %v\n", task.ChatID, task.MessageID, err)
+		return
+	}
+	task.At = time.Now().Add(deleteRetryDelay)
+	if err := b.DeleteStore.Add(task); err != nil {
+		log.Printf("tgbotapi: reschedule delete failed: %v\n", err)
 	}
 }

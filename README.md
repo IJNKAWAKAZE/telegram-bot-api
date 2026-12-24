@@ -374,7 +374,7 @@ handler.DeleteStore = myRedisDeleteStore // tgbotapi.DeleteStore: Add / PopDue
 
 `WaitState.ExpiresAt` 是等待的过期时间（零值表示不过期）。是否过期由 `Bot` 判断，自定义存储原样保存即可；Redis 实现可以用它给键设置 TTL，让过期状态自动清除。
 
-延迟删除由 `Run`/`Serve` 在后台每秒检查一次。使用持久化存储时，重启后到期的任务会继续执行。
+延迟删除由 `Run`/`Serve` 在后台每秒检查一次。删除因为网络等临时原因失败时，会隔 30 秒重试，最多试 5 次；消息已经不存在或不能再删时不重试。使用持久化存储时，重启后到期的任务会继续执行。
 
 ## 群成员相关
 
