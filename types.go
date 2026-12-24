@@ -6765,6 +6765,7 @@ var passportElementErrorSpec = unionSpec{name: "PassportElementError", field: "s
 var inputRichMessageMediaValueSpec = unionSpec{name: "InputRichMessageMediaValue", field: "type", variants: []unionVariant{
 	{"animation", &InputMediaAnimation{}},
 	{"audio", &InputMediaAudio{}},
+	{"document", &InputMediaDocument{}},
 	{"photo", &InputMediaPhoto{}},
 	{"video", &InputMediaVideo{}},
 	{"voice_note", &InputMediaVoiceNote{}},

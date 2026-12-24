@@ -207,6 +207,23 @@ video := tgbotapi.NewInputMediaVideo(tgbotapi.FileURL("https://example.com/v.mp4
 bot.SendMediaGroup(tgbotapi.NewMediaGroup(chatID, []interface{}{photo, video}))
 ```
 
+### 富消息
+
+富消息（Bot API 的 `sendRichMessage`）可以在一条消息里放标题、列表、折叠块和多个媒体，文字最多 32768 个字符、媒体最多 50 个，适合发长文。内容用 HTML 写，媒体用 `tg://photo?id=<编号>` 引用：
+
+```go
+html := "<p>" + tgbotapi.EscapeHTML(title) + "</p>" +
+	"<blockquote expandable>" + tgbotapi.EscapeHTML(longText) + "</blockquote>" + // 默认折叠
+	`<tg-collage><img src="tg://photo?id=a"/><img src="tg://photo?id=b"/></tg-collage>`
+
+bot.SendRichTo(chatID, html, []tgbotapi.InputRichMessageMedia{
+	tgbotapi.RichPhoto("a", tgbotapi.FileBytes{Name: "a.png", Bytes: picA}),
+	tgbotapi.RichPhoto("b", tgbotapi.FileID(fileID)),
+})
+```
+
+处理器里用 `c.SendRich(html, media)` 和 `c.ReplyRich(html, media)`。视频和文件用 `RichVideo`、`RichDocument`，对应的链接是 `tg://video?id=` 和 `tg://document?id=`。能用的标签见[官方文档](https://core.telegram.org/bots/api#rich-html-style)。
+
 ### 聊天状态
 
 取数、渲染图片期间持续显示"正在输入 / 正在上传图片"（Telegram 的状态约 5 秒失效，SDK 会自动续期）：

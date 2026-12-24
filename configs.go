@@ -5742,7 +5742,7 @@ func (config SendRichMessageConfig) params() (Params, error) {
 			return params, err
 		}
 	}
-	if err := params.AddInterface("rich_message", config.RichMessage); err != nil {
+	if err := params.AddInterface("rich_message", richMessageForParams(config.RichMessage)); err != nil {
 		return params, err
 	}
 	if config.DisableNotification != nil {
